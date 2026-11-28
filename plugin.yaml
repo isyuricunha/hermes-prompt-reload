@@ -1,0 +1,4 @@
+name: prompt-reload
+version: 0.1.0
+description: Refresh stored Hermes system prompts without losing conversation history.
+author: Yuri Cunha
