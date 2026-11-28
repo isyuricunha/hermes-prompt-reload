@@ -6,7 +6,8 @@ import logging
 from datetime import datetime, timezone
 
 LOG = logging.getLogger(__name__)
-USAGE = "Usage: /reload-prompt [all|status]"
+USAGE = "Usage: /reload-prompt [current|all|status|menu]"
+CANCELLED = "No refresh requested. " + USAGE
 PENDING = "The prompt will rebuild on the next turn; history and model stay unchanged."
 DENIED = "Profile-wide refresh requires an explicitly configured administrator. Use the native terminal command if appropriate."
 
@@ -88,13 +89,38 @@ def _status(ctx, store, sid, row):
     return result + "\nRequest timestamp unavailable (native refreshes record an epoch, not a time)."
 
 
+def _choose_action(ctx, source):
+    # Use the native, requester-bound picker. No bot token or direct Telegram API.
+    ask = getattr(ctx, "ask_choice", None)
+    if not callable(ask):
+        return None
+    choices = [{"value": "current", "label": "Refresh current session"}]
+    if _admin(source):
+        choices.append({"value": "all", "label": "Refresh all sessions in this profile"})
+    choices.extend([
+        {"value": "status", "label": "Refresh status"},
+        {"value": "cancel", "label": "Cancel"},
+    ])
+    selected = ask("What would you like to reload?", choices)
+    # Treat cancellation, timeout, unsupported surface and unknown replies alike.
+    return selected if selected in {c["value"] for c in choices} else None
+
+
 def handle(ctx, raw_args, *, session_id="", source=None, session_key="", platform=None):
     args = raw_args.strip().lower().split()
-    if args not in ([], ["all"], ["status"]):
+    if args not in ([], ["menu"], ["current"], ["all"], ["status"]):
         return USAGE
     try:
         if not _scope_matches(source):
             return "The routed profile could not be verified. No refresh requested."
+        if args in ([], ["menu"]):
+            selected = _choose_action(ctx, source)
+            if selected not in ("current", "all", "status"):
+                return CANCELLED
+            args = [selected]
+            # Validate the same scope and authorization after the user picks.
+            if not _scope_matches(source):
+                return "The routed profile could not be verified. No refresh requested."
         if args == ["all"] and not _admin(source):
             return DENIED
         if args != ["all"] and not session_id:
@@ -126,5 +152,5 @@ def register(ctx):
         return handle(ctx, raw_args, session_id=session_id, source=source,
                       session_key=session_key, platform=platform)
     ctx.register_command("reload-prompt", handler=command,
-                         description="Refresh the stored system prompt on the next turn",
-                         args_hint="[all|status]")
+                         description="Choose which stored system prompts to refresh",
+                         args_hint="[current|all|status|menu]")

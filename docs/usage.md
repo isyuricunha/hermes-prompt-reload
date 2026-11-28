@@ -10,6 +10,8 @@ After changing your prompt sources, run:
 /reload-prompt
 ```
 
+Choose **Refresh current session**, or bypass the picker with `/reload-prompt current`. Cancelling, timing out, or using a surface without a picker does not request a refresh. The menu also offers status and, for verified administrators, a profile-wide refresh.
+
 The plugin asks Hermes to refresh the saved prompt for the conversation you are using. No session identifier needs to be supplied, and targeting arbitrary sessions through command arguments is not supported.
 
 Send an ordinary message to let Hermes rebuild the prompt. Your conversation continues with the existing history.

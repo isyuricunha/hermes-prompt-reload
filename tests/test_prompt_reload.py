@@ -30,7 +30,7 @@ class TestCommand(unittest.TestCase):
         self.addCleanup(self.patch.stop)
         self.addCleanup(self.scope.stop)
 
-    def call(self, text="", **kw):
+    def call(self, text="current", **kw):
         return plugin.handle(self.ctx, text, **({"session_id": "root"} | kw))
 
     def test_current_targets_tip(self):
@@ -99,6 +99,53 @@ class TestCommand(unittest.TestCase):
     def test_backend_failure(self):
         self.store.sessions.request_prompt_refresh.side_effect = OSError()
         self.assertIn("could not be confirmed", self.call())
+
+    def test_bare_menu_current(self):
+        self.ctx.ask_choice.return_value = "current"
+        with patch.object(plugin, "_admin", return_value=False):
+            self.assertIn("this session", self.call(""))
+        self.store.sessions.request_prompt_refresh.assert_called_once_with("tip")
+        choices = self.ctx.ask_choice.call_args.args[1]
+        self.assertEqual([c["value"] for c in choices], ["current", "status", "cancel"])
+
+    def test_menu_cancel_timeout_and_invalid_never_refresh(self):
+        for answer in (None, "cancel", "unknown", "all"):
+            with self.subTest(answer=answer), patch.object(plugin, "_admin", return_value=False):
+                self.ctx.ask_choice.return_value = answer
+                self.assertIn("No refresh requested", self.call("menu"))
+        self.store.sessions.request_prompt_refresh.assert_not_called()
+
+    def test_menu_admin_all(self):
+        self.ctx.ask_choice.return_value = "all"
+        with patch.object(plugin, "_admin", return_value=True):
+            self.assertIn("3 session(s)", self.call(""))
+        self.store.sessions.request_prompt_refresh.assert_called_once_with(None)
+
+    def test_menu_admin_permission_rechecked(self):
+        self.ctx.ask_choice.return_value = "all"
+        with patch.object(plugin, "_admin", side_effect=[True, False]):
+            self.assertIn("administrator", self.call(""))
+        self.store.sessions.request_prompt_refresh.assert_not_called()
+
+    def test_menu_scope_rechecked(self):
+        self.ctx.ask_choice.return_value = "current"
+        plugin._scope_matches.side_effect = [True, False]
+        with patch.object(plugin, "_admin", return_value=False):
+            self.assertIn("could not be verified", self.call(""))
+        self.store.sessions.request_prompt_refresh.assert_not_called()
+
+    def test_menu_status_is_read_only(self):
+        self.ctx.ask_choice.return_value = "status"
+        with patch.object(plugin, "_admin", return_value=False), patch.dict("sys.modules", {
+            "agent.prompt_refresh": SimpleNamespace(SESSION_EPOCH_KEY="prompt_refresh_epoch")
+        }):
+            self.assertIn("pending", self.call(""))
+        self.store.sessions.request_prompt_refresh.assert_not_called()
+
+    def test_no_picker_api(self):
+        self.ctx.ask_choice = None
+        self.assertIn("No refresh requested", self.call(""))
+        self.store.sessions.request_prompt_refresh.assert_not_called()
 
     def test_registration(self):
         plugin.register(self.ctx)

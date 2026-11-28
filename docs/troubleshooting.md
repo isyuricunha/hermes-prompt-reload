@@ -5,6 +5,7 @@
 | Symptom | What to check |
 | --- | --- |
 | Unknown slash command | Confirm the plugin is installed and enabled in the active profile. On Telegram, try `/reload_prompt`. |
+| Menu cancelled or unavailable | Use `/reload-prompt current`, `status` or authorized `all`. No refresh is requested on cancellation. |
 | No saved session yet | Send a normal message to establish a session, then retry. |
 | Session has no stored prompt | Nothing needs refreshing yet. Hermes will build a prompt on its first normal turn. |
 | No matching saved session | Check that you are in the intended profile and conversation. |

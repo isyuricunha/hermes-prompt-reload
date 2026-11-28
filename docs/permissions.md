@@ -8,9 +8,12 @@ Hermes Prompt Reload respects the session and profile associated with a command.
 
 | Operation | Access |
 | --- | --- |
+| Open menu | A caller admitted to the command by Hermes; the picker is requester-bound. |
 | Refresh current session | A caller admitted to the command by Hermes, with a saved session. |
 | Read current status | Same session-scoped access; no refresh is requested. |
 | Refresh all sessions | An explicitly configured administrator in the relevant messaging scope. |
+
+The global choice is hidden unless administrator status is verified. The same permission check runs again after a selection; choosing a button is not an authorization bypass.
 
 Profile-wide refresh is intentionally denied if no explicit administrator can be verified. This includes unrestricted messaging scopes and local callers without a verified messaging identity. A trusted terminal operator can instead use `hermes sessions refresh-prompts`.
 

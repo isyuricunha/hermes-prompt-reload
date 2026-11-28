@@ -10,7 +10,7 @@ From the repository root:
 python -m unittest discover -s tests -v
 ```
 
-The unit tests cover current-session targeting, missing sessions, profile boundaries, authorization, read-only status, timestamp handling and backend failures.
+The unit tests cover native picker selection and cancellation, permission rechecks, current-session targeting, missing sessions, profile boundaries, authorization, read-only status, timestamp handling and backend failures.
 
 Run the Hermes plugin validator on a compatible installation:
 
@@ -24,6 +24,9 @@ Use a disposable test profile with at least two saved conversations when testing
 
 | Check | Expected result |
 | --- | --- |
+| Interactive picker | Current/status/cancel options; all only for a verified admin. |
+| Cancel, timeout, unsupported picker | No refresh request. |
+| Permission change while picker open | Global refresh denied if no longer authorized. |
 | Current-session refresh | Only the targeted conversation receives a refresh request. |
 | Status before next turn | Pending. |
 | Status after a normal turn | Applied. |

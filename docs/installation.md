@@ -7,7 +7,7 @@
 - A working Hermes Agent installation with native session prompt refresh and contextual plugin slash commands.
 - Permission to install and enable plugins in the target profile.
 
-No additional Python packages or provider credentials are required.
+No additional Python packages or provider credentials are required. The optional interactive menu uses the native `PluginContext.ask_choice` API. Use direct arguments on a build or surface without this capability.
 
 Check your Hermes build:
 
