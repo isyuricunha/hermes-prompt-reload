@@ -47,3 +47,15 @@ Other operating systems, client surfaces and future Hermes builds should be chec
 No extra Python packages are required by this plugin. The tests use the standard library.
 
 The native settings picker is a version-sensitive adapter integration. On the tested Hermes build, an isolated integration test used the real Telegram adapter and python-telegram-bot 22.8, with simulated network delivery and a mocked refresh operation. It verified action labels, native message binding, and callback dispatch. Live rendering must still be checked on the target client.
+
+## Runtime reload validation (0.4.0)
+
+The standard suite includes mocked native gateway and agent integration cases for permissions, session scoping, busy refusal, cancellation, cached schema refresh, persistence verification and sequential reload results. An optional native storage test runs against an isolated Hermes profile and verifies that clearing a tool pin preserves the prompt, model, transcript and other sessions.
+
+To enable the native storage test, use an isolated, disposable Hermes home and the installed runtime:
+
+```sh
+HERMES_HOME=/path/to/disposable-profile HERMES_SAFE_MODE=1 HERMES_RELOAD_NATIVE_TEST=1 hermes --run-module unittest discover -s tests -v
+```
+
+The runtime adapter was tested against an installed v0.23.3-derived build (b8478bc1). Its private gateway interfaces are version-sensitive and are flagged by the native validator. Live messaging and actual hot plugin discovery have not been validated end to end for these new commands. Before production use, check an idle disposable gateway, modify a test tool schema, reload discovery, refresh its existing session and verify the updated schema on the next turn. Verify the same session ID and unchanged history, restricted toolsets and busy refusal.

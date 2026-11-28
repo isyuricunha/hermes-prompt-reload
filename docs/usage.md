@@ -74,3 +74,13 @@ hermes sessions refresh-prompts --session SESSION_ID
 The first command applies to the active profile. The second selects a single saved session. Use the terminal alternative when the slash command is unavailable or when operating outside a messaging conversation.
 
 See [Hermes' session documentation](https://hermes-agent.nousresearch.com/docs/user-guide/sessions#refresh-prompts-after-a-profile-update).
+
+## Reload runtime capabilities
+
+After changing an installed plugin, an admitted administrator can run `/reload-plugins` while the gateway is idle, followed by `/reload-tools` in the affected conversation. If discovery has already happened, only the latter is needed.
+
+Use `/reload-all` to request native plugin discovery, MCP configuration reconciliation, skill refresh and the current session's tool refresh in sequence. It does not refresh the system prompt; use `/reload-prompt current` separately if needed. Unchanged MCP servers are not forcibly reconnected.
+
+Tool refresh retains the session's existing toolset restrictions. A cached agent is rebuilt using the native schema refresh helper; otherwise its saved tool pin is cleared for the next turn to rebuild. The next request may incur a cache miss. No conversation reset is requested.
+
+These experimental runtime commands require a compatible live gateway and an identifiable, idle session. Profile-wide discovery also requires an idle gateway; avoid starting other work until it finishes. Native discovery is not a global atomic admission barrier. Some plugin lifecycle changes still require a gateway restart.

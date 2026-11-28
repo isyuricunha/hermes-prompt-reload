@@ -47,3 +47,9 @@ A refresh can cause the next model request to rebuild its prompt cache. This is 
 Provide the plugin version, Hermes version, operating system, command used, expected behavior and a minimal redacted reproduction. Include whether the command was issued in CLI, TUI or a messaging client.
 
 Do not include API keys, tokens, personal identifiers, private prompts, conversation history or unredacted logs.
+
+## Runtime reload commands
+
+If the tool refresh is refused, finish active or queued work and retry in the intended conversation. A missing live session or unsupported gateway interface cannot be safely refreshed by this adapter. On Telegram, the underscore form may be needed (for example, `/reload_tools`).
+
+If a new tool schema is still unavailable, verify that the plugin was loaded by native discovery, that its toolset is enabled for the session and that the tool refresh was accepted. A cold session rebuilds its catalog on the next turn. Some changes to plugin dependencies or adapter registrations may still need a gateway restart; do not infer successful hot activation solely from a discovery response.

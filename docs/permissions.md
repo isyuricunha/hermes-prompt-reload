@@ -50,7 +50,7 @@ A profile-wide request applies only to the active profile. The plugin refuses cr
 
 ## Data handling
 
-The plugin does not send prompts, conversation contents or credentials to a model or third-party service when handling a slash command. It does not require extra API keys. Its optional request timestamps are retained locally.
+The prompt and tool-pin refresh operations do not send prompts, conversation contents or credentials to a model or third-party service. Native plugin discovery and MCP reconciliation may initialize configured integrations. It does not require extra API keys. Its optional request timestamps are retained locally.
 
 It does not grant tool overrides, execute shell commands, or delete conversation history.
 
@@ -60,3 +60,9 @@ It does not grant tool overrides, execute shell commands, or delete conversation
 - [Slash-command access control](https://hermes-agent.nousresearch.com/docs/reference/slash-commands)
 - [Telegram configuration](https://hermes-agent.nousresearch.com/docs/user-guide/messaging/telegram)
 - [Discord configuration](https://hermes-agent.nousresearch.com/docs/user-guide/messaging/discord)
+
+## Runtime reload permissions
+
+`/reload-tools` is restricted to the command's own admitted session and follows native slash-command access control. Administrators may add `reload-tools` to the appropriate user-allowed command list when ordinary users need this capability. The existing toolset restrictions are retained; the command is not a tool authorization mechanism.
+
+`/reload-plugins` and `/reload-all` require an explicitly verified messaging administrator. They use native plugin discovery, which can initialize enabled plugin code or reconcile configured external MCP connections. Only install trusted plugins. Known busy or queued work is refused; avoid concurrent work during global reloads, since the idle check is not a global lock.

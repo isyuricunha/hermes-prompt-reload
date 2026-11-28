@@ -43,7 +43,19 @@ Then, in an existing Hermes conversation:
 
 Telegram also accepts the underscore spelling, `/reload_prompt`, on compatible Hermes builds. The menu uses the native gateway action picker when available. If the picker is unavailable, cancelled or times out, no refresh is requested; use a direct argument instead. Profile-wide refresh is only offered to verified administrators and authorization is rechecked before execution.
 
-The native `/reload-mcp`, `/reload-skills` and CLI `/reload` commands remain separate. This plugin does not reconnect MCP servers or reload credentials.
+### Runtime reload commands (experimental compatibility adapter)
+
+| Command | Purpose |
+| --- | --- |
+| `/reload-tools` | Rebuild the current idle session's permitted tool schemas, or clear its native tool pin for a fresh agent on the next turn. |
+| `/reload-plugins` | Ask the native gateway to re-discover plugins in the current profile. Administrator only. |
+| `/reload-all` | Native plugin discovery, MCP configuration reconciliation, skills rescan and current-session tool refresh. Administrator only. |
+
+These commands require a verified live gateway session and a Hermes build exposing the current session-authority, native persistence and tool-refresh contracts. They fail closed on unsupported builds or busy sessions. They do not enable new toolsets, modify session policy, reset conversation history, or restart the gateway. Tool pin refresh may cause a one-time provider cache miss.
+
+Global reloads use the native hot-discovery mechanism and refuse known active or queued gateway work. This is an idle check, not a global admission lock; avoid starting other work during discovery. Existing adapter handlers, plugin dependencies, worker processes and permission changes may still require a native restart or new session. MCP reconciliation does not forcibly reconnect unchanged servers; use the native `/reload-mcp` if a full reconnection is required. The native `/reload-skills` and CLI `/reload` remain available. No credentials are reloaded by this plugin itself.
+
+The runtime adapter is intentionally separate from the stable prompt-refresh workflow. Compatibility across other releases and client surfaces is not guaranteed.
 
 > [!NOTE]
 > A refresh request is not an immediate prompt rebuild. Hermes applies it when the affected conversation next runs a normal agent turn. A status command alone does not start that turn.

@@ -211,6 +211,188 @@ class NativePicker:
         return bool(getattr(result, "success", False))
 
 
+
+class RuntimeReload:
+    """Compatibility adapter for Hermes' owner-side reload primitives.
+
+    Never writes a transcript or changes a session policy. The authority's claim
+    gate fences the current conversation's next turn while its tool pin changes.
+    """
+    def __init__(self, picker):
+        self.picker = picker
+
+    @staticmethod
+    def _runner(picker):
+        return picker._runner() if picker.active and picker._runner else None
+
+    async def _binding(self, runner, source, session_key, session_id):
+        from gateway.session_authorities import active_authority
+        from hermes_constants import get_hermes_home, hermes_home_key
+
+        if not source or not session_key or not session_id or not _scope_matches(source):
+            return None
+        normalized = await asyncio.to_thread(runner._normalize_source_for_session_key, source)
+        if runner._session_key_for_source(normalized) != session_key:
+            return None
+        authority = active_authority(runner)
+        if authority is None or hermes_home_key(authority.profile_id) != hermes_home_key(get_hermes_home()):
+            return None
+        logical = await asyncio.to_thread(authority.logical_owner, session_id)
+        live = authority.sessions.get(logical)
+        if live is None or live.route != session_key or getattr(live, "detached", False):
+            return None
+        return authority, logical, live
+
+    @staticmethod
+    def _update_tools(runner, authority, logical, live, session_id, session_key):
+        from gateway.session_persistence import authority_persistence
+        from gateway.session_contract import SessionRef
+        from tools.mcp_tool_agent import (refresh_agent_mcp_tools, reprobe_tool_availability,
+                                          persist_agent_tool_names)
+        store = authority_persistence(authority)
+        if authority.sessions.get(logical) is not live:
+            return "Session changed. No tool refresh requested."
+        current = runner.session_store.peek_session_id(session_key)
+        if current != session_id:
+            return "Session changed. No tool refresh requested."
+        target = _target(store, session_id)
+        if target is None:
+            return "Saved session unavailable. No tool refresh requested."
+        sid, row = target
+        if (store.lineage.tip(logical) or logical) != sid:
+            return "Session lineage changed. No tool refresh requested."
+        ref = SessionRef(authority.profile_id, logical)
+        if (runner._is_session_running(session_key) or live.settling
+                or any(r["status"] in ("queued", "started", "unknown")
+                       for r in authority._pending_rows(ref))
+                or store.admissions.ledger_busy(logical, sid)
+                or store.worker_executions.has_live_worker()):
+            return "Session or profile worker is busy. No tool refresh requested; retry when idle."
+        # Use the same native builder as /reload-mcp, with the session's existing
+        # enabled/disabled toolsets. Never widen a frozen permission policy.
+        with runner._agent_cache_lock:
+            entry = runner._agent_cache.get(session_key)
+            agent = entry[0] if isinstance(entry, tuple) else entry
+            if agent is not None and getattr(agent, "session_id", None) != sid:
+                return "Cached agent does not match the session. No tool refresh requested."
+            reprobe_tool_availability()
+            if agent is not None:
+                before = {t.get("function", {}).get("name"): t for t in agent.tools}
+                refresh_agent_mcp_tools(agent, quiet_mode=True, content_aware=True, preserve_prefix=False)
+                persist_agent_tool_names(agent)
+                saved = store.sessions.get(sid)
+                pin = saved.tool_pin if saved is not None else None
+                if not isinstance(pin, dict) or pin.get("tools") != agent.tools:
+                    return "Tool refresh could not be verified in storage; retry when idle."
+                after = {t.get("function", {}).get("name"): t for t in agent.tools}
+                return (f"Tools refreshed for this session: {len(after)} available; "
+                        f"{len(after.keys() - before.keys())} added, "
+                        f"{len(before.keys() - after.keys())} removed, "
+                        f"{sum(before[k] != after[k] for k in before.keys() & after.keys())} updated. "
+                        "History and session policy preserved.")
+            # A cold/managed session builds a fresh agent at the next claim. The
+            # native persistence API explicitly supports clearing just this pin.
+            # The claim gate prevents a turn from restoring the old pin meanwhile.
+            store.sessions.update_tool_pin(sid, None)
+            saved = store.sessions.get(sid)
+            if saved is None or saved.tool_pin is not None:
+                return "Tool pin refresh could not be verified; retry when idle."
+            return ("Tool pin cleared for this session. The next turn will build and pin the "
+                    "current permitted tools. History and session policy preserved.")
+
+    async def _tools(self, runner, source, session_key, session_id):
+        binding = await self._binding(runner, source, session_key, session_id)
+        if binding is None:
+            return "No verified live session on this gateway. No tool refresh requested."
+        authority, logical, live = binding
+        # Same acquisition order as the native FIFO claim. Refuse a held gate
+        # rather than waiting behind an active compression or mutation.
+        from gateway.session_runtime_workers import track_mutation
+
+        async def commit():
+            if live.claim_gate.locked() or live.mutation_lock.locked():
+                return "Session is busy. No tool refresh requested; retry when idle."
+            async with live.claim_gate, live.mutation_lock:
+                return await asyncio.to_thread(self._update_tools, runner, authority, logical,
+                                               live, session_id, session_key)
+
+        # A disconnected caller cannot release the gates while its worker still
+        # writes the tool pin. Native shutdown also joins tracked mutations.
+        return await asyncio.shield(track_mutation(authority, commit()))
+
+    @staticmethod
+    async def _idle(runner):
+        from gateway.run_idle_exit import _ledger_busy
+        if getattr(runner, "_draining", False) or runner._active_work_count():
+            return False
+        if await asyncio.to_thread(_ledger_busy, runner):
+            return False
+        return not getattr(runner, "_draining", False) and runner._active_work_count() == 0
+
+    @staticmethod
+    async def _plugins():
+        # The native plugin manager already owns discovery, unloading, adapter
+        # wiring, provider re-scan and MCP reconciliation. Never reimplement it.
+        from hermes_cli.plugins_activation import reload_running_gateway
+        result = await asyncio.to_thread(reload_running_gateway)
+        if not isinstance(result, dict) or result.get("reloaded") is not True:
+            return False, "Native plugin reload was not confirmed. No success claimed."
+        activations = result.get("activations") or []
+        failures = sum(bool(a.get("load_error") or a.get("missing_dependencies"))
+                       for a in activations if isinstance(a, dict))
+        count = len(result.get("plugins") or [])
+        return True, (f"Native plugin discovery completed ({count} entries; {failures} reported "
+                      "dependency/load issues). Existing adapter handlers may still require a restart.")
+
+    @staticmethod
+    async def _skills_and_mcp(runner, source):
+        from gateway.platforms.event import MessageEvent
+        from tools.mcp_oauth import suppress_interactive_oauth
+        from tools.mcp_tool_discovery import reconcile_mcp_servers_with_config, mcp_servers_not_connected
+        def reconcile():
+            with suppress_interactive_oauth():
+                result = reconcile_mcp_servers_with_config()
+                return result, mcp_servers_not_connected()
+        result, failed = await asyncio.to_thread(reconcile)
+        skills = await runner._handle_reload_skills_command(MessageEvent(text="/reload-skills", source=source))
+        pending = len(result.get("pending", []))
+        return (f"MCP reconciled (added: {len(result.get('added', []))}, "
+                f"removed: {len(result.get('removed', []))}, "
+                f"pending: {pending}, unavailable: {len(failed)}). "
+                "Unchanged MCP connections were not forcibly restarted.\n" + str(skills))
+
+    async def handle(self, kind, raw_args, *, session_id="", session_key="", source=None, platform=None):
+        if raw_args.strip():
+            return f"Usage: /reload-{kind}"
+        runner = self._runner(self.picker)
+        if runner is None or source is None:
+            return "A live gateway session is required. No reload performed."
+        try:
+            if not _scope_matches(source):
+                return "The routed profile could not be verified. No reload performed."
+            if runner._check_slash_access(source, "reload-" + kind) is not None:
+                return "Reload is not permitted by the gateway command policy."
+            if kind == "tools":
+                return await self._tools(runner, source, session_key, session_id)
+            if not _admin(source):
+                return "Profile-wide reload requires an explicitly configured administrator."
+            if not await self._idle(runner):
+                return "Gateway has active or queued work. No reload performed; retry when idle."
+            # Keep the runner reference: force discovery unloads this instance of
+            # the plugin, including the weak reference held by the menu picker.
+            ok, summary = await self._plugins()
+            if not ok or kind == "plugins":
+                return summary
+            if not await self._idle(runner):
+                return summary + "\nRemaining reload steps skipped: gateway became busy."
+            parts = [summary, await self._skills_and_mcp(runner, source)]
+            parts.append(await self._tools(runner, source, session_key, session_id))
+            return "\n".join(parts)
+        except Exception:
+            LOG.warning("Runtime reload could not be confirmed", exc_info=False)
+            return "Reload could not be confirmed. Some earlier steps may have completed; check status before retrying."
+
+
 def register(ctx):
     picker = NativePicker()
     ctx.register_hook("pre_gateway_dispatch", picker.observe)
@@ -231,3 +413,16 @@ def register(ctx):
     ctx.register_command("reload-prompt", handler=command,
                          description="Choose which stored system prompts to refresh",
                          args_hint="[current|all|status|menu]")
+
+    runtime = RuntimeReload(picker)
+    for kind, description in (
+        ("plugins", "Re-discover plugins in the current profile (administrator)"),
+        ("tools", "Refresh the current session's permitted tool schemas"),
+        ("all", "Re-discover plugins, reconcile MCP, reload skills and refresh current tools (administrator)"),
+    ):
+        def make_command(name):
+            async def reload_command(raw_args, *, session_id="", session_key="", source=None, platform=None):
+                return await runtime.handle(name, raw_args, session_id=session_id, session_key=session_key,
+                                            source=source, platform=platform)
+            return reload_command
+        ctx.register_command("reload-" + kind, handler=make_command(kind), description=description)
