@@ -1,5 +1,7 @@
 # Hermes Prompt Reload
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 Refresh Hermes Agent prompts, tool schemas and plugin discovery without starting a new conversation.
 
 Hermes Prompt Reload provides slash commands for applying updated prompt sources and refreshing runtime capabilities in existing conversations. It uses Hermes' native prompt-refresh, tool-pin and plugin-discovery mechanisms instead of resetting conversation history or changing the agent's model.
@@ -155,3 +157,7 @@ The plugin does not guarantee that every third-party plugin loads successfully. 
 - [Hermes Agent: slash commands](https://hermes-agent.nousresearch.com/docs/reference/slash-commands)
 
 Hermes Prompt Reload is an independent plugin for Hermes Agent. It is not an official Hermes Agent component.
+
+## License
+
+Licensed under the [MIT License](LICENSE) (SPDX: `MIT`). Copyright (c) 2026 Yuri Cunha. Applicable upstream copyright notices are preserved in the license file.
