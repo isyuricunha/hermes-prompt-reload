@@ -1,4 +1,4 @@
-# Prompt Reload
+# Hermes Prompt Reload
 
 A small native Hermes Agent plugin for refreshing stored system prompts without losing conversation history. No model calls, no dependencies, no modifications to Hermes core.
 
@@ -20,7 +20,7 @@ The plugin accepts only the calling session ID supplied by Hermes; it does not a
 
 ## Install
 
-Requires a Hermes build exposing the session prompt-refresh API and the session-context slash-command API (verified on v0.23.3). Copy the plugin directory containing `plugin.yaml` and `__init__.py` to the active profile's plugins directory, then run `hermes plugins enable prompt-reload`. If already wired into a running gateway, use Hermes' native plugin reload/activation workflow. No restart is performed by the plugin.
+Requires a Hermes build exposing the session prompt-refresh API and the session-context slash-command API (verified on v0.23.3). The repository is named `hermes-prompt-reload`; the installed plugin ID remains `prompt-reload`. Copy the plugin directory containing `plugin.yaml` and `__init__.py` to the active profile's plugins directory, then run `hermes plugins enable prompt-reload`. If already wired into a running gateway, use Hermes' native plugin reload/activation workflow. No restart is performed by the plugin.
 
 ## Tests
 
