@@ -1,0 +1,48 @@
+# Troubleshooting
+
+[Back to README](../README.md)
+
+| Symptom | What to check |
+| --- | --- |
+| Unknown slash command | Confirm the plugin is installed and enabled in the active profile. On Telegram, try `/reload_prompt`. |
+| No saved session yet | Send a normal message to establish a session, then retry. |
+| Session has no stored prompt | Nothing needs refreshing yet. Hermes will build a prompt on its first normal turn. |
+| No matching saved session | Check that you are in the intended profile and conversation. |
+| Administrator required | Verify explicit DM or group administrator permissions. See [permissions](permissions.md). |
+| Status remains pending | Send an ordinary message and allow the turn to finish. Check status again. |
+| Timestamp unavailable | The request may have originated outside the plugin, or its optional timestamp could not be retained. The epoch remains authoritative. |
+| Refresh could not be confirmed | Check status before repeating the request. The original request may already have been accepted. |
+
+## Command is missing after installation
+
+Check:
+
+```sh
+hermes --version
+hermes plugins list
+hermes sessions refresh-prompts --help
+```
+
+If the installed build lacks the required native refresh feature, upgrade Hermes using its supported update workflow. If activation has not reached the running gateway, follow the plugin lifecycle instructions for your build.
+
+Do not confuse `/reload-prompt` with `/reload`, which serves a different purpose in Hermes. The native `/reload` command may not be available in messaging clients.
+
+## Prompt still appears unchanged
+
+1. Confirm you edited the correct profile or project prompt source.
+2. Request the refresh in the relevant conversation.
+3. Run an ordinary agent turn.
+4. Check for an applied status.
+5. Verify that the edited source is one Hermes includes for that conversation.
+
+An applied status confirms the native refresh request was satisfied. It does not guarantee that the model follows every instruction or that every edited file is a prompt source.
+
+## Cache usage changes
+
+A refresh can cause the next model request to rebuild its prompt cache. This is expected. Avoid repeatedly requesting global refreshes when no prompt sources have changed.
+
+## Reporting an issue
+
+Provide the plugin version, Hermes version, operating system, command used, expected behavior and a minimal redacted reproduction. Include whether the command was issued in CLI, TUI or a messaging client.
+
+Do not include API keys, tokens, personal identifiers, private prompts, conversation history or unredacted logs.

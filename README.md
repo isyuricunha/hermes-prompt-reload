@@ -1,34 +1,101 @@
 # Hermes Prompt Reload
 
-A small native Hermes Agent plugin for refreshing stored system prompts without losing conversation history. No model calls, no dependencies, no modifications to Hermes core.
+Refresh an existing Hermes Agent conversation's system prompt without starting over.
 
-## Usage
+Hermes Prompt Reload adds a lightweight slash command for applying updated prompt sources to the next turn of a saved conversation. It uses Hermes' native prompt-refresh mechanism, rather than resetting the conversation or changing the agent's model.
 
-| Command | Action |
-| --- | --- |
-| `/reload-prompt` | Request a refresh for the calling session (or its compression tip). |
-| `/reload-prompt status` | Read the effective request epoch and applied epoch for this session. |
-| `/reload-prompt all` | Request a refresh for all sessions in this profile, for explicitly configured administrators only. |
+## Highlights
 
-Telegram may expose the command as `/reload_prompt`. Hermes normalizes this spelling.
+- Refresh the current session or every session in the active profile.
+- Keep conversation history, session identity, model selection and existing tool selection.
+- Check whether a refresh is pending or applied.
+- Restrict profile-wide refreshes to explicitly configured administrators.
+- No additional Python dependencies, API keys or model requests for the command itself.
+- No changes to Hermes core.
 
-The refresh is deferred until the next turn; the ongoing turn is not interrupted. The native prompt builder reloads the current sources and persists the new snapshot, while keeping session IDs, history and the tool pin. Expect one prompt-prefix cache miss per rebuilt session.
+## Quick start
 
-## Authorization
+**Requirements:** a Hermes Agent build that supports `hermes sessions refresh-prompts` and contextual plugin slash commands. Verified with Hermes Agent v0.23.3 (a build containing these capabilities); other builds are not guaranteed compatible.
 
-The plugin accepts only the calling session ID supplied by Hermes; it does not accept arbitrary IDs in command arguments. Profile-wide refresh is fail-closed: the authenticated source must be an explicit admin under Hermes' DM/group slash-access policy, and a routed transport must not cross a profile boundary. A source-less or ungated local session cannot request a profile-wide refresh via the plugin; use the documented operator terminal command `hermes sessions refresh-prompts` instead. Ordinary scoped session commands work on the CLI, TUI and messaging surfaces when Hermes supplies a saved session ID.
-
-## Install
-
-Requires a Hermes build exposing the session prompt-refresh API and the session-context slash-command API (verified on v0.23.3). The repository is named `hermes-prompt-reload`; the installed plugin ID remains `prompt-reload`. Copy the plugin directory containing `plugin.yaml` and `__init__.py` to the active profile's plugins directory, then run `hermes plugins enable prompt-reload`. If already wired into a running gateway, use Hermes' native plugin reload/activation workflow. No restart is performed by the plugin.
-
-## Tests
+From the root of your local checkout, install the plugin into the active Hermes profile. For a standard Unix installation:
 
 ```sh
-python -m unittest discover -s tests -v
-hermes plugins validate .
+plugin_dir="${HERMES_HOME:-$HOME/.hermes}/plugins/prompt-reload"
+mkdir -p "$plugin_dir"
+cp plugin.yaml __init__.py README.md "$plugin_dir/"
+hermes plugins enable prompt-reload --no-allow-tool-override
 ```
 
-The native persistence adapter is the same boundary used by Hermes' `sessions refresh-prompts` CLI. Status is read-only. An optional plugin-owned timestamp records the last matching request made through this plugin; native external requests have an epoch but no timestamp. No database SQL is issued by the plugin.
+Use a different destination for a named profile or customized installation. See the [installation guide](docs/installation.md) for platform-specific instructions, upgrades and removal.
 
-References: [Plugin guide](https://hermes-agent.nousresearch.com/docs/developer-guide/plugins), [Sessions](https://hermes-agent.nousresearch.com/docs/user-guide/sessions).
+Then, in an existing Hermes conversation:
+
+1. Send `/reload-prompt`.
+2. Send your next ordinary message.
+3. Send `/reload-prompt status` to confirm the refresh was applied.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `/reload-prompt` | Request a prompt refresh for the current saved session. |
+| `/reload-prompt status` | Check the current session's refresh status. |
+| `/reload-prompt all` | Request a refresh for all sessions in the active profile. Requires an explicitly configured administrator. |
+
+Telegram also accepts the underscore spelling, `/reload_prompt`, on compatible Hermes builds.
+
+> [!NOTE]
+> A refresh request is not an immediate prompt rebuild. Hermes applies it when the affected conversation next runs a normal agent turn. A status command alone does not start that turn.
+
+### Example
+
+```text
+> /reload-prompt
+Prompt refresh requested for this session. The prompt will rebuild
+on the next turn; history and model stay unchanged.
+
+> /reload-prompt status
+Prompt refresh: pending for the next turn.
+Requested epoch: 2. Applied epoch: 1.
+
+> Hello!
+[Normal agent response]
+
+> /reload-prompt status
+Prompt refresh: applied.
+Requested epoch: 2. Applied epoch: 2.
+```
+
+Illustrative output; epoch values and optional timestamps vary by session.
+
+## When to use it
+
+Use this plugin after editing your agent's personality or instructions, updating skills, or changing project context. Long-running conversations can adopt the updated prompt without losing their history.
+
+Each affected session may incur a one-time prompt-cache miss when it rebuilds. The plugin does not translate prompts, change reasoning behavior, reload credentials, or reset conversations.
+
+## Compatibility and permissions
+
+The complete refresh workflow has been verified through Telegram. The command uses Hermes' shared plugin-command system and is intended for compatible CLI, TUI and messaging clients; other clients have not been verified end to end.
+
+Individual refreshes use the session bound to the command. Profile-wide refreshes require an explicit administrator in the current messaging scope, even if Hermes normally allows every admitted user to run slash commands. Local operators can use the native terminal command for a global refresh.
+
+Read the [permissions guide](docs/permissions.md) before enabling access in shared conversations.
+
+## Documentation
+
+| Guide | Contents |
+| --- | --- |
+| [Installation](docs/installation.md) | Requirements, setup, updates and removal. |
+| [Usage](docs/usage.md) | Command examples, refresh lifecycle and cache behavior. |
+| [Permissions](docs/permissions.md) | Administrator access, profile boundaries and shared chats. |
+| [Troubleshooting](docs/troubleshooting.md) | Common errors and safe recovery steps. |
+| [Validation](docs/validation.md) | Test commands and compatibility checks. |
+
+## Upstream documentation
+
+- [Hermes Agent: plugins](https://hermes-agent.nousresearch.com/docs/user-guide/features/plugins)
+- [Hermes Agent: sessions and prompt refresh](https://hermes-agent.nousresearch.com/docs/user-guide/sessions#refresh-prompts-after-a-profile-update)
+- [Hermes Agent: slash commands](https://hermes-agent.nousresearch.com/docs/reference/slash-commands)
+
+Hermes Prompt Reload is an independent plugin for Hermes Agent. It is not an official Hermes Agent component.
