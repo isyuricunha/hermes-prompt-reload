@@ -4,111 +4,72 @@
 
 ## Requirements
 
-- A working Hermes Agent installation.
-- A Hermes build supporting native session prompt refresh and contextual plugin slash commands.
-- Access to the active profile's plugin directory and permission to enable plugins.
+- A working Hermes Agent installation with native session prompt refresh and contextual plugin slash commands.
+- Permission to install and enable plugins in the target profile.
 
-The plugin has no extra Python packages or provider configuration requirements.
+No additional Python packages or provider credentials are required.
 
-### Verify compatibility
+Check your Hermes build:
 
 ```sh
 hermes --version
 hermes sessions refresh-prompts --help
-hermes plugins enable --help
 ```
 
-The refresh help must include the `--session` option. The plugin has been tested against a Hermes v0.23.3 build containing these features; version labels alone do not establish compatibility.
+The refresh command must support `--session`. The plugin has been validated with a Hermes v0.23.3 build containing the required features; the version number alone does not establish compatibility.
 
-## Install from a local checkout
+## Install
 
-Run the instructions from the root of your checkout of this repository. The repository name is `hermes-prompt-reload`; the installed plugin name is `prompt-reload`.
-
-### Linux and macOS
-
-For the default profile, or a profile already selected through `HERMES_HOME`:
+Use Hermes' native plugin manager on any supported platform:
 
 ```sh
-plugin_dir="${HERMES_HOME:-$HOME/.hermes}/plugins/prompt-reload"
-mkdir -p "$plugin_dir"
-cp plugin.yaml __init__.py README.md "$plugin_dir/"
-hermes plugins enable prompt-reload --no-allow-tool-override
+hermes plugins install isyuricunha/hermes-prompt-reload --enable
 ```
 
-If a plugin already exists at that destination, follow the update instructions below instead of overwriting it blindly.
+Review any security or consent prompts. This is an independent Git-based plugin, not a reviewed catalog entry. The repository is named `hermes-prompt-reload`; the installed plugin name is `prompt-reload`.
 
-### Windows (PowerShell)
-
-For a default Windows installation, use the actual Hermes data directory for your installation. The following example requires `HERMES_HOME` to point to the intended profile:
-
-```powershell
-if (-not $env:HERMES_HOME) {
-    throw "Set HERMES_HOME to the active Hermes profile directory first."
-}
-$pluginDir = Join-Path $env:HERMES_HOME "plugins/prompt-reload"
-if (Test-Path $pluginDir) {
-    throw "Plugin already exists. Follow the update instructions."
-}
-New-Item -ItemType Directory -Path $pluginDir -Force | Out-Null
-Copy-Item -Path plugin.yaml, __init__.py, README.md -Destination $pluginDir
-hermes plugins enable prompt-reload --no-allow-tool-override
-```
-
-Windows and macOS installation examples follow the standard Hermes directory-plugin model; they have not been independently exercised on those operating systems.
-
-### Named profiles
-
-Install into the intended profile's plugin directory. Select the same profile when enabling the plugin, for example:
+For a named profile, select it explicitly:
 
 ```sh
-hermes -p PROFILE_NAME plugins enable prompt-reload --no-allow-tool-override
+hermes -p PROFILE_NAME plugins install isyuricunha/hermes-prompt-reload --enable
 ```
 
-Replace `PROFILE_NAME` with your actual profile name. Do not install into a project's local `.hermes/plugins` directory: the gateway loads user/profile plugins.
+Replace `PROFILE_NAME` with the intended profile.
 
-## Activate and verify
-
-The native enable command reports whether the running gateway picked up the plugin. On compatible builds, activation can reload commands without restarting the gateway. If Hermes reports that a restart is needed, follow its instructions at a suitable time.
+## Verify
 
 ```sh
 hermes plugins list
 ```
 
-In a saved conversation, run:
+In a saved conversation, run `/reload-prompt status`. Then follow the [usage guide](usage.md).
 
-```text
-/reload-prompt status
-```
-
-A status or a no-request message confirms the command can reach its session. Then follow the [usage guide](usage.md).
+Hermes reports whether activation reached the running gateway. Follow its instructions if your build requires reloading or restarting the plugin environment.
 
 ## Update
 
-1. Obtain the newer trusted source and review the changes.
-2. Validate it using `hermes plugins validate .` from the new checkout, if your build supports that command.
-3. Keep a recoverable copy of the currently installed plugin files.
-4. Replace the plugin files in the existing `prompt-reload` directory, keeping its name.
-5. Reload or restart the plugin environment using the workflow supported by your Hermes build. Do not assume that copying files alone updates a running plugin.
-6. Verify `/reload-prompt status` in a saved conversation.
+```sh
+hermes plugins update prompt-reload
+```
 
-If installed through Hermes' Git-based plugin manager, prefer the native update workflow rather than manually replacing managed files.
+Review the update and any requested consent. If your installation is pinned to a specific commit, follow the [official plugin guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/plugins) to select a new revision.
 
-## Disable or remove
-
-To disable the plugin in the active profile:
+## Disable or uninstall
 
 ```sh
 hermes plugins disable prompt-reload
-```
-
-To remove a managed installation, follow Hermes' plugin removal workflow:
-
-```sh
 hermes plugins remove prompt-reload
 ```
 
-Review the confirmation before removal. For manual installations not recognized by the removal command, disable the plugin first, then remove only its own installation directory after confirming the path.
+Run only the operation you intend. Review removal confirmation if shown. Disabling or uninstalling does not erase conversation history; previously accepted native refresh requests may still apply.
 
-Disabling or removing the plugin does not erase conversation history. Previously accepted native refresh requests may still be applied by Hermes.
+## Development checkout
 
-See the [official plugin guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/plugins) for additional installation and lifecycle options.
+To validate a local checkout without installing it:
+
+```sh
+hermes plugins validate .
+python -m unittest discover -s tests -v
+```
+
+See [Validation](validation.md) for the full checklist.

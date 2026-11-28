@@ -17,16 +17,13 @@ Hermes Prompt Reload adds a lightweight slash command for applying updated promp
 
 **Requirements:** a Hermes Agent build that supports `hermes sessions refresh-prompts` and contextual plugin slash commands. Verified with Hermes Agent v0.23.3 (a build containing these capabilities); other builds are not guaranteed compatible.
 
-From the root of your local checkout, install the plugin into the active Hermes profile. For a standard Unix installation:
+Install with Hermes' built-in plugin manager:
 
 ```sh
-plugin_dir="${HERMES_HOME:-$HOME/.hermes}/plugins/prompt-reload"
-mkdir -p "$plugin_dir"
-cp plugin.yaml __init__.py README.md "$plugin_dir/"
-hermes plugins enable prompt-reload --no-allow-tool-override
+hermes plugins install isyuricunha/hermes-prompt-reload --enable
 ```
 
-Use a different destination for a named profile or customized installation. See the [installation guide](docs/installation.md) for platform-specific instructions, upgrades and removal.
+Review any installation or security prompts from Hermes. The same command works across supported platforms. See the [installation guide](docs/installation.md) for requirements, profiles, updates and removal.
 
 Then, in an existing Hermes conversation:
 
