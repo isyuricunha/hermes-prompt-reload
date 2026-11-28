@@ -100,50 +100,7 @@ class TestCommand(unittest.TestCase):
         self.store.sessions.request_prompt_refresh.side_effect = OSError()
         self.assertIn("could not be confirmed", self.call())
 
-    def test_bare_menu_current(self):
-        self.ctx.ask_choice.return_value = "current"
-        with patch.object(plugin, "_admin", return_value=False):
-            self.assertIn("this session", self.call(""))
-        self.store.sessions.request_prompt_refresh.assert_called_once_with("tip")
-        choices = self.ctx.ask_choice.call_args.args[1]
-        self.assertEqual([c["value"] for c in choices], ["current", "status", "cancel"])
-
-    def test_menu_cancel_timeout_and_invalid_never_refresh(self):
-        for answer in (None, "cancel", "unknown", "all"):
-            with self.subTest(answer=answer), patch.object(plugin, "_admin", return_value=False):
-                self.ctx.ask_choice.return_value = answer
-                self.assertIn("No refresh requested", self.call("menu"))
-        self.store.sessions.request_prompt_refresh.assert_not_called()
-
-    def test_menu_admin_all(self):
-        self.ctx.ask_choice.return_value = "all"
-        with patch.object(plugin, "_admin", return_value=True):
-            self.assertIn("3 session(s)", self.call(""))
-        self.store.sessions.request_prompt_refresh.assert_called_once_with(None)
-
-    def test_menu_admin_permission_rechecked(self):
-        self.ctx.ask_choice.return_value = "all"
-        with patch.object(plugin, "_admin", side_effect=[True, False]):
-            self.assertIn("administrator", self.call(""))
-        self.store.sessions.request_prompt_refresh.assert_not_called()
-
-    def test_menu_scope_rechecked(self):
-        self.ctx.ask_choice.return_value = "current"
-        plugin._scope_matches.side_effect = [True, False]
-        with patch.object(plugin, "_admin", return_value=False):
-            self.assertIn("could not be verified", self.call(""))
-        self.store.sessions.request_prompt_refresh.assert_not_called()
-
-    def test_menu_status_is_read_only(self):
-        self.ctx.ask_choice.return_value = "status"
-        with patch.object(plugin, "_admin", return_value=False), patch.dict("sys.modules", {
-            "agent.prompt_refresh": SimpleNamespace(SESSION_EPOCH_KEY="prompt_refresh_epoch")
-        }):
-            self.assertIn("pending", self.call(""))
-        self.store.sessions.request_prompt_refresh.assert_not_called()
-
-    def test_no_picker_api(self):
-        self.ctx.ask_choice = None
+    def test_bare_without_gateway_never_refreshes(self):
         self.assertIn("No refresh requested", self.call(""))
         self.store.sessions.request_prompt_refresh.assert_not_called()
 
@@ -171,6 +128,100 @@ class TestCommand(unittest.TestCase):
             "gateway.approval_actor": SimpleNamespace(runner_answer_policy=lambda s: SimpleNamespace(enabled=True, is_admin=lambda u: True)),
         }):
             self.assertFalse(plugin._admin(source))
+
+
+import asyncio
+import time
+from unittest.mock import AsyncMock
+
+class TestNativePicker(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.ctx = Mock()
+        self.source = SimpleNamespace(user_id="123", chat_id="chat", chat_type="private")
+        self.adapter = SimpleNamespace(send_choice_picker=AsyncMock(return_value=SimpleNamespace(success=True)))
+        self.runner = Mock()
+        self.runner.config.multiplex_profiles = False
+        self.runner._normalize_source_for_session_key.return_value = self.source
+        self.runner._session_key_for_source.return_value = "route"
+        self.runner.session_store.peek_session_id.return_value = "sid"
+        self.runner._delivery_adapter_for.return_value = self.adapter
+        self.runner._thread_metadata_for_source.return_value = {"thread_id": "42"}
+        self.picker = plugin.NativePicker()
+        self.picker.observe(gateway=self.runner)
+        self.scope = patch.object(plugin, "_scope_matches", return_value=True)
+        self.scope.start()
+        self.addCleanup(self.scope.stop)
+        self.admin = patch.object(plugin, "_admin", return_value=False)
+        self.admin.start()
+        self.addCleanup(self.admin.stop)
+        self.modules = patch.dict("sys.modules", {
+            "gateway.approval_actor": SimpleNamespace(opener_authority=lambda e: {"requester_id": "123"}),
+            "gateway.platforms.event": SimpleNamespace(MessageEvent=lambda **kw: SimpleNamespace(**kw)),
+        })
+        self.modules.start()
+        self.addCleanup(self.modules.stop)
+        self.handler = patch.object(plugin, "handle", return_value="applied")
+        self.apply = self.handler.start()
+        self.addCleanup(self.handler.stop)
+
+    async def open(self):
+        self.assertTrue(await self.picker.open(self.ctx, self.source, "route", "sid"))
+        return self.adapter.send_choice_picker.call_args.kwargs
+
+    async def test_native_action_labels_and_single_execution(self):
+        data = await self.open()
+        self.assertEqual(data["title"], "Prompt Reload")
+        self.assertEqual([c["value"] for c in data["choices"]], ["current", "status", "cancel"])
+        self.assertEqual(data["metadata"], {"thread_id": "42"})
+        callback = data["on_choice_selected"]
+        self.assertEqual(callback.prompt_authority["requester_id"], "123")
+        self.assertEqual(await callback("chat", "current"), "applied")
+        self.assertIn("expired", await callback("chat", "current"))
+        self.apply.assert_called_once()
+
+    async def test_admin_all_and_cancel(self):
+        plugin._admin.return_value = True
+        data = await self.open()
+        self.assertIn("all", [c["value"] for c in data["choices"]])
+        self.assertIn("No refresh", await data["on_choice_selected"]("chat", "cancel"))
+        self.apply.assert_not_called()
+
+    async def test_wrong_chat_and_unoffered_value(self):
+        callback = (await self.open())["on_choice_selected"]
+        self.assertIn("Invalid", await callback("wrong", "current"))
+        self.assertIn("Invalid", await callback("chat", "all"))
+        self.apply.assert_not_called()
+
+    async def test_changed_session(self):
+        callback = (await self.open())["on_choice_selected"]
+        self.runner.session_store.peek_session_id.return_value = "other"
+        self.assertIn("Session changed", await callback("chat", "current"))
+        self.apply.assert_not_called()
+
+    async def test_unloaded_and_expired(self):
+        callback = (await self.open())["on_choice_selected"]
+        with patch.object(plugin.time, "monotonic", return_value=time.monotonic() + 301):
+            self.assertIn("expired", await callback("chat", "current"))
+        self.picker.close()
+        self.assertIn("expired", await callback("chat", "current"))
+        self.apply.assert_not_called()
+
+    async def test_no_session_or_adapter_fails_closed(self):
+        self.assertFalse(await self.picker.open(self.ctx, self.source, "route", ""))
+        self.runner._delivery_adapter_for.return_value = None
+        self.assertFalse(await self.picker.open(self.ctx, self.source, "route", "sid"))
+        self.apply.assert_not_called()
+
+    async def test_scope_change_after_open(self):
+        callback = (await self.open())["on_choice_selected"]
+        self.runner.config.multiplex_profiles = True
+        self.assertIn("Profile changed", await callback("chat", "current"))
+        self.apply.assert_not_called()
+
+    async def test_failed_send_no_action(self):
+        self.adapter.send_choice_picker.return_value = SimpleNamespace(success=False)
+        self.assertFalse(await self.picker.open(self.ctx, self.source, "route", "sid"))
+        self.apply.assert_not_called()
 
 
 if __name__ == "__main__":

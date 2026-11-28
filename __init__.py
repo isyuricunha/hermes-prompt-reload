@@ -1,6 +1,10 @@
 """Request the native Hermes system-prompt refresh without restarting a session."""
 from __future__ import annotations
 
+import asyncio
+import time
+import weakref
+from contextlib import nullcontext
 import hashlib
 import logging
 from datetime import datetime, timezone
@@ -89,23 +93,6 @@ def _status(ctx, store, sid, row):
     return result + "\nRequest timestamp unavailable (native refreshes record an epoch, not a time)."
 
 
-def _choose_action(ctx, source):
-    # Use the native, requester-bound picker. No bot token or direct Telegram API.
-    ask = getattr(ctx, "ask_choice", None)
-    if not callable(ask):
-        return None
-    choices = [{"value": "current", "label": "Refresh current session"}]
-    if _admin(source):
-        choices.append({"value": "all", "label": "Refresh all sessions in this profile"})
-    choices.extend([
-        {"value": "status", "label": "Refresh status"},
-        {"value": "cancel", "label": "Cancel"},
-    ])
-    selected = ask("What would you like to reload?", choices)
-    # Treat cancellation, timeout, unsupported surface and unknown replies alike.
-    return selected if selected in {c["value"] for c in choices} else None
-
-
 def handle(ctx, raw_args, *, session_id="", source=None, session_key="", platform=None):
     args = raw_args.strip().lower().split()
     if args not in ([], ["menu"], ["current"], ["all"], ["status"]):
@@ -114,13 +101,7 @@ def handle(ctx, raw_args, *, session_id="", source=None, session_key="", platfor
         if not _scope_matches(source):
             return "The routed profile could not be verified. No refresh requested."
         if args in ([], ["menu"]):
-            selected = _choose_action(ctx, source)
-            if selected not in ("current", "all", "status"):
-                return CANCELLED
-            args = [selected]
-            # Validate the same scope and authorization after the user picks.
-            if not _scope_matches(source):
-                return "The routed profile could not be verified. No refresh requested."
+            return CANCELLED
         if args == ["all"] and not _admin(source):
             return DENIED
         if args != ["all"] and not session_id:
@@ -147,10 +128,106 @@ def handle(ctx, raw_args, *, session_id="", source=None, session_key="", platfor
         return "Prompt refresh operation could not be confirmed. Check /reload-prompt status before retrying."
 
 
+class NativePicker:
+    """Use the same gateway adapter integration as native settings pickers."""
+    def __init__(self):
+        self._runner = None
+        self.active = True
+
+    def observe(self, gateway=None, **_):
+        if gateway is not None:
+            self._runner = weakref.ref(gateway)
+
+    def close(self):
+        self.active = False
+        self._runner = None
+
+    async def open(self, ctx, source, session_key, session_id):
+        runner = self._runner() if self._runner else None
+        if not self.active or runner is None or source is None or not session_key or not session_id or not getattr(source, "user_id", None):
+            return False
+        from gateway.approval_actor import opener_authority
+        from gateway.platforms.event import MessageEvent
+        normalized = await asyncio.to_thread(runner._normalize_source_for_session_key, source)
+        if runner._session_key_for_source(normalized) != session_key:
+            return False
+        adapter = runner._delivery_adapter_for(normalized)
+        if adapter is None or not callable(getattr(adapter, "send_choice_picker", None)):
+            return False
+        multiplexed = bool(getattr(getattr(runner, "config", None), "multiplex_profiles", False))
+        home = None
+        runtime_scope = None
+        if multiplexed:
+            from gateway.run import _profile_runtime_scope
+            runtime_scope = _profile_runtime_scope
+            home = runner._resolve_profile_home_for_source(source)
+            if home is None:
+                return False
+        def scope():
+            return runtime_scope(home) if runtime_scope else nullcontext()
+        with scope():
+            if not _scope_matches(source):
+                return False
+            if await asyncio.to_thread(runner.session_store.peek_session_id, session_key) != session_id:
+                return False
+            choices = [{"value": "current", "label": "Refresh current session"}]
+            if _admin(source):
+                choices.append({"value": "all", "label": "Refresh all sessions"})
+            choices.extend([{"value": "status", "label": "Status"}, {"value": "cancel", "label": "Cancel"}])
+        allowed = {c["value"] for c in choices}
+        expires = time.monotonic() + 300
+        selected = False
+
+        async def on_selected(chat_id, value):
+            nonlocal selected
+            if selected or not self.active or time.monotonic() >= expires or str(chat_id) != str(normalized.chat_id) or value not in allowed:
+                return "Invalid or expired selection. Open /reload-prompt again."
+            # Consume the selection before any await; double taps cannot execute twice.
+            selected = True
+            if value == "cancel":
+                return "No refresh requested."
+            try:
+                if bool(getattr(getattr(runner, "config", None), "multiplex_profiles", False)) != multiplexed:
+                    return "Profile changed. Open /reload-prompt again."
+                with scope():
+                    if multiplexed and runner._resolve_profile_home_for_source(source) != home:
+                        return "Profile changed. Open /reload-prompt again."
+                    if runner._session_key_for_source(normalized) != session_key or await asyncio.to_thread(runner.session_store.peek_session_id, session_key) != session_id:
+                        return "Session changed. Open /reload-prompt again."
+                    # The native adapter authorizes the tapping actor. handle() rechecks
+                    # the opening profile and admin permission before any persistent write.
+                    return await asyncio.to_thread(handle, ctx, value, session_id=session_id,
+                                                   source=source, session_key=session_key)
+            except Exception:
+                LOG.warning("Prompt reload selection could not be confirmed")
+                return "Refresh could not be confirmed. Check /reload-prompt status."
+        on_selected.prompt_authority = opener_authority(MessageEvent(text="/reload-prompt", source=source))
+        if not on_selected.prompt_authority:
+            return False
+        result = await adapter.send_choice_picker(
+            chat_id=normalized.chat_id, title="Prompt Reload", choices=choices,
+            session_key=session_key, on_choice_selected=on_selected,
+            metadata=runner._thread_metadata_for_source(normalized))
+        return bool(getattr(result, "success", False))
+
+
 def register(ctx):
-    def command(raw_args, *, session_id="", source=None, session_key="", platform=None):
-        return handle(ctx, raw_args, session_id=session_id, source=source,
-                      session_key=session_key, platform=platform)
+    picker = NativePicker()
+    ctx.register_hook("pre_gateway_dispatch", picker.observe)
+    if callable(getattr(ctx, "on_unload", None)):
+        ctx.on_unload(picker.close)
+
+    async def command(raw_args, *, session_id="", source=None, session_key="", platform=None):
+        if raw_args.strip().lower() in ("", "menu"):
+            try:
+                if await picker.open(ctx, source, session_key, session_id):
+                    return None
+            except Exception:
+                LOG.warning("Native prompt reload picker unavailable")
+            return CANCELLED
+        # Native dispatch already binds the current profile for direct arguments.
+        return await asyncio.to_thread(handle, ctx, raw_args, session_id=session_id,
+                                       source=source, session_key=session_key, platform=platform)
     ctx.register_command("reload-prompt", handler=command,
                          description="Choose which stored system prompts to refresh",
                          args_hint="[current|all|status|menu]")

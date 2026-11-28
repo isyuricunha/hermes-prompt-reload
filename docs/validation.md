@@ -10,7 +10,7 @@ From the repository root:
 python -m unittest discover -s tests -v
 ```
 
-The unit tests cover native picker selection and cancellation, permission rechecks, current-session targeting, missing sessions, profile boundaries, authorization, read-only status, timestamp handling and backend failures.
+The unit tests cover native action picker selection, expiry, one-shot behavior and cancellation, permission rechecks, current-session targeting, missing sessions, profile boundaries, authorization, read-only status, timestamp handling and backend failures.
 
 Run the Hermes plugin validator on a compatible installation:
 
@@ -24,7 +24,8 @@ Use a disposable test profile with at least two saved conversations when testing
 
 | Check | Expected result |
 | --- | --- |
-| Interactive picker | Current/status/cancel options; all only for a verified admin. |
+| Interactive picker | Named current/status/cancel buttons; all only for a verified admin. No numbered clarify prompt. |
+| Old, expired or replayed card | Refused; no refresh request. |
 | Cancel, timeout, unsupported picker | No refresh request. |
 | Permission change while picker open | Global refresh denied if no longer authorized. |
 | Current-session refresh | Only the targeted conversation receives a refresh request. |
@@ -44,3 +45,5 @@ The plugin has been validated against the native persistence mechanism of a Herm
 Other operating systems, client surfaces and future Hermes builds should be checked independently. Some authorization and status interfaces are version-sensitive; passing the plugin validator does not establish compatibility with every Hermes release.
 
 No extra Python packages are required by this plugin. The tests use the standard library.
+
+The native settings picker is a version-sensitive adapter integration. On the tested Hermes build, an isolated integration test used the real Telegram adapter and python-telegram-bot 22.8, with simulated network delivery and a mocked refresh operation. It verified action labels, native message binding, and callback dispatch. Live rendering must still be checked on the target client.

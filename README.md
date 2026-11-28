@@ -41,7 +41,7 @@ Then, in an existing Hermes conversation:
 | `/reload-prompt status` | Check the current session's refresh status. |
 | `/reload-prompt all` | Request a refresh for all sessions in the active profile. Requires an explicitly configured administrator. |
 
-Telegram also accepts the underscore spelling, `/reload_prompt`, on compatible Hermes builds. The menu uses the native plugin choice API when available. If the picker is unavailable, cancelled or times out, no refresh is requested; use a direct argument instead. Profile-wide refresh is only offered to verified administrators and authorization is rechecked before execution.
+Telegram also accepts the underscore spelling, `/reload_prompt`, on compatible Hermes builds. The menu uses the native gateway action picker when available. If the picker is unavailable, cancelled or times out, no refresh is requested; use a direct argument instead. Profile-wide refresh is only offered to verified administrators and authorization is rechecked before execution.
 
 The native `/reload-mcp`, `/reload-skills` and CLI `/reload` commands remain separate. This plugin does not reconnect MCP servers or reload credentials.
 
@@ -77,7 +77,7 @@ Each affected session may incur a one-time prompt-cache miss when it rebuilds. T
 
 ## Compatibility and permissions
 
-The original direct refresh workflow has been verified through Telegram. The interactive picker uses Hermes' native choice API; its live Telegram rendering should be checked after activation. The command uses Hermes' shared plugin-command system and is intended for compatible CLI, TUI and messaging clients; other clients have not been verified end to end.
+The original direct refresh workflow has been verified through Telegram. The interactive action picker reuses Hermes' native settings picker, with named buttons and no clarify prompt. It has a five-minute expiry and one-shot selection; direct arguments remain available when unsupported. The command uses Hermes' shared plugin-command system and is intended for compatible CLI, TUI and messaging clients; other clients have not been verified end to end.
 
 Individual refreshes use the session bound to the command. Profile-wide refreshes require an explicit administrator in the current messaging scope, even if Hermes normally allows every admitted user to run slash commands. Local operators can use the native terminal command for a global refresh.
 
