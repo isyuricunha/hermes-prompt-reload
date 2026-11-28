@@ -9,9 +9,9 @@ Hermes Prompt Reload respects the session and profile associated with a command.
 | Operation | Access |
 | --- | --- |
 | Open menu | A caller admitted to the command by Hermes; the picker is requester-bound. |
-| Refresh current session | A caller admitted to the command by Hermes, with a saved session. |
+| Reload prompt | A caller admitted to the command by Hermes, with a saved session. |
 | Read current status | Same session-scoped access; no refresh is requested. |
-| Refresh all sessions | An explicitly configured administrator in the relevant messaging scope. |
+| Reload all prompts | An explicitly configured administrator in the relevant messaging scope. |
 
 The global choice is hidden unless administrator status is verified. The same permission check runs again after a selection; expired, unloaded, replayed or differently routed session cards are refused. Choosing a button is not an authorization bypass.
 
@@ -66,3 +66,7 @@ It does not grant tool overrides, execute shell commands, or delete conversation
 `/reload-tools` is restricted to the command's own admitted session and follows native slash-command access control. Administrators may add `reload-tools` to the appropriate user-allowed command list when ordinary users need this capability. The existing toolset restrictions are retained; the command is not a tool authorization mechanism.
 
 `/reload-plugins` and `/reload-all` require an explicitly verified messaging administrator. They use native plugin discovery, which can initialize enabled plugin code or reconcile configured external MCP connections. Only install trusted plugins. Known busy or queued work is refused; avoid concurrent work during global reloads, since the idle check is not a global lock.
+
+## Menu permissions (0.5.0)
+
+The menu checks `reload-prompt` access on opening and selection. Runtime buttons are individually filtered by their native slash-command policy and rechecked on selection; permitting `reload-prompt` does not grant `reload-tools`, `reload-plugins`, `reload-skills` or `reload-all`. Profile-wide actions (including the skills button) require explicit administrator status; the native direct `/reload-skills` command retains its original Hermes access policy. Global runtime actions also require an idle gateway.

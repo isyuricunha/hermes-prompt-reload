@@ -24,7 +24,7 @@ Use a disposable test profile with at least two saved conversations when testing
 
 | Check | Expected result |
 | --- | --- |
-| Interactive picker | Named current/status/cancel buttons; all only for a verified admin. No numbered clarify prompt. |
+| Interactive picker | Named prompt/tools/status/cancel buttons subject to policy; profile-wide buttons only for a verified admin. No numbered clarify prompt. |
 | Old, expired or replayed card | Refused; no refresh request. |
 | Cancel, timeout, unsupported picker | No refresh request. |
 | Permission change while picker open | Global refresh denied if no longer authorized. |
@@ -61,3 +61,7 @@ HERMES_HOME=/path/to/disposable-profile HERMES_SAFE_MODE=1 HERMES_RELOAD_NATIVE_
 The runtime adapter was tested against an installed v0.23.3-derived build (b8478bc1). Its private gateway interfaces are version-sensitive and are flagged by the native validator. Current-session tool refresh has been validated through live messaging. Hot plugin discovery and the complete global reload sequence have not yet been validated end to end in a live gateway. Before production use, check an idle disposable gateway, modify a test tool schema, reload discovery, refresh its existing session and verify the updated schema on the next turn. Verify the same session ID and unchanged history, restricted toolsets and busy refusal.
 
 The 0.4.0 current-session tool refresh was verified through a real messaging conversation: a same-name plugin tool gained a new action, and the action executed successfully after the refresh without a new session. The post-restart cold-route refusal was reproduced in that workflow. Version 0.4.1 adds unit recovery tests for current versus changed, foreign or detached routes. An isolated native integration test recreates the session authority and routing store, mounts the cold Telegram session through Hermes' real recovery routine, clears the tool pin, and verifies the same session ID and unchanged transcript. The complete 37-test suite (35 unit tests and two native integration tests) passed in the isolated Hermes runtime. On 2026-11-28, live Telegram validation of 0.4.1 confirmed that the first slash command after a successful gateway restart could clear the saved tool pin, before any ordinary agent turn. The next turn successfully used an existing plugin tool in the same conversation, without a new session. This confirms the cold-route recovery workflow in the tested deployment; the evidence is the operator-provided messaging transcript, not independent instrumentation of the live gateway. No private conversation content or identifiers are retained in this report.
+
+## Unified menu validation (0.5.0)
+
+The complete 42-test suite (40 unit tests and two native integration tests) passed in an isolated Hermes runtime. The expanded picker routes each runtime button through the existing runtime handler. Tests cover the eight administrator choices, non-admin filtering, command access revocation after opening, administrator revocation, one-shot selection, and the native skill-only handler with the gateway idle gate. Existing direct command and native cold-route recovery tests remain in the suite. Live rendering of the expanded menu and end-to-end global discovery are not yet independently verified.

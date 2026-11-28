@@ -31,7 +31,7 @@ Review any installation or security prompts from Hermes. The same command works 
 
 Then, in an existing Hermes conversation:
 
-1. Send `/reload-prompt` and select **Refresh current session**.
+1. Send `/reload-prompt` and select **Reload prompt**.
 2. Send your next ordinary message.
 3. Send `/reload-prompt status` to confirm the refresh was applied.
 
@@ -39,12 +39,29 @@ Then, in an existing Hermes conversation:
 
 | Command | Purpose |
 | --- | --- |
-| `/reload-prompt` or `/reload-prompt menu` | Open the interactive picker. |
+| `/reload-prompt` or `/reload-prompt menu` | Open the unified reload menu. |
 | `/reload-prompt current` | Request a prompt refresh for the current saved session. |
 | `/reload-prompt status` | Check the current session's refresh status. |
 | `/reload-prompt all` | Request a refresh for all sessions in the active profile. Requires an explicitly configured administrator. |
 
 Telegram also accepts the underscore spelling, `/reload_prompt`, on compatible Hermes builds. The menu uses the native gateway action picker when available. If the picker is unavailable, cancelled or times out, no refresh is requested; use a direct argument instead. Profile-wide refresh is only offered to verified administrators and authorization is rechecked before execution.
+
+### Interactive reload menu (0.5.0)
+
+Open `/reload-prompt` or `/reload-prompt menu` in an existing conversation. The native picker offers:
+
+| Action | Scope |
+| --- | --- |
+| Reload prompt | Current session, next turn |
+| Reload tools | Current idle session, existing permissions |
+| Reload plugins | Administrator, idle gateway |
+| Reload skills | Administrator, idle gateway; native skill rescan |
+| Reload all runtime | Administrator, idle gateway; plugins, MCP reconciliation, skills, current tools |
+| Prompt status | Current session, read-only |
+| Reload all prompts | Administrator, active profile |
+| Cancel | No changes |
+
+Only permitted actions are offered. Permissions and session binding are checked again when a button is selected. All actions are one-shot and expire after five minutes. Existing direct commands remain available. Hermes reserves `/reload` for environment variables, so the plugin does not override it.
 
 ### Runtime reload commands (experimental compatibility adapter)
 
@@ -98,7 +115,7 @@ Each affected session may incur a one-time prompt-cache miss when it rebuilds. T
 
 ## Compatibility and permissions
 
-The original direct refresh workflow has been verified through Telegram. The interactive action picker reuses Hermes' native settings picker, with named buttons, a short explanation of what is refreshed and when it applies, and no clarify prompt. It has a five-minute expiry and one-shot selection; direct arguments remain available when unsupported. The command uses Hermes' shared plugin-command system and is intended for compatible CLI, TUI and messaging clients; other clients have not been verified end to end.
+The direct prompt and tool refresh workflows have been verified through Telegram. The expanded 0.5.0 picker is covered by automated tests; live rendering and global reload execution remain to be verified. The interactive action picker reuses Hermes' native settings picker, with named buttons, a short explanation of what is refreshed and when it applies, and no clarify prompt. It has a five-minute expiry and one-shot selection; direct arguments remain available when unsupported. The command uses Hermes' shared plugin-command system and is intended for compatible CLI, TUI and messaging clients; other clients have not been verified end to end.
 
 Individual refreshes use the session bound to the command. Profile-wide refreshes require an explicit administrator in the current messaging scope, even if Hermes normally allows every admitted user to run slash commands. Local operators can use the native terminal command for a global refresh.
 

@@ -146,6 +146,7 @@ class TestNativePicker(unittest.IsolatedAsyncioTestCase):
         self.runner._session_key_for_source.return_value = "route"
         self.runner.session_store.peek_session_id.return_value = "sid"
         self.runner._delivery_adapter_for.return_value = self.adapter
+        self.runner._check_slash_access.return_value = None
         self.runner._thread_metadata_for_source.return_value = {"thread_id": "42"}
         self.picker = plugin.NativePicker()
         self.picker.observe(gateway=self.runner)
@@ -171,11 +172,11 @@ class TestNativePicker(unittest.IsolatedAsyncioTestCase):
 
     async def test_native_action_labels_and_single_execution(self):
         data = await self.open()
-        self.assertIn("Prompt Reload", data["title"])
-        self.assertIn("instructions, personality and applicable skills", data["title"])
+        self.assertIn("Hermes Reload", data["title"])
+        self.assertIn("permitted tools", data["title"])
         self.assertIn("next message", data["title"])
         self.assertIn("Conversation history and model selection are preserved", data["title"])
-        self.assertEqual([c["value"] for c in data["choices"]], ["current", "status", "cancel"])
+        self.assertEqual([c["value"] for c in data["choices"]], ["current", "runtime-tools", "status", "cancel"])
         self.assertEqual(data["metadata"], {"thread_id": "42"})
         callback = data["on_choice_selected"]
         self.assertEqual(callback.prompt_authority["requester_id"], "123")
@@ -188,6 +189,45 @@ class TestNativePicker(unittest.IsolatedAsyncioTestCase):
         data = await self.open()
         self.assertIn("all", [c["value"] for c in data["choices"]])
         self.assertIn("No refresh", await data["on_choice_selected"]("chat", "cancel"))
+        self.apply.assert_not_called()
+
+    async def test_admin_menu_routes_each_runtime_action(self):
+        plugin._admin.return_value = True
+        for kind in ("tools", "plugins", "skills", "all"):
+            data = await self.open()
+            self.assertEqual([c["value"] for c in data["choices"]],
+                             ["current", "runtime-tools", "runtime-plugins", "runtime-skills",
+                              "runtime-all", "status", "all", "cancel"])
+            with patch.object(plugin.RuntimeReload, "handle", new=AsyncMock(return_value="runtime applied")) as run:
+                callback = data["on_choice_selected"]
+                self.assertEqual(await callback("chat", "runtime-" + kind), "runtime applied")
+                self.assertIn("expired", await callback("chat", "runtime-" + kind))
+                run.assert_awaited_once_with(kind, "", session_id="sid", source=self.source, session_key="route")
+        self.apply.assert_not_called()
+
+    async def test_menu_policy_filters_and_rechecks(self):
+        self.runner._check_slash_access.side_effect = lambda source, cmd: "denied" if cmd == "reload-tools" else None
+        data = await self.open()
+        self.assertNotIn("runtime-tools", [c["value"] for c in data["choices"]])
+        self.assertIn("Invalid", await data["on_choice_selected"]("chat", "runtime-tools"))
+        self.runner._check_slash_access.side_effect = None
+        data = await self.open()
+        self.runner._check_slash_access.side_effect = lambda source, cmd: "denied" if cmd == "reload-tools" else None
+        self.assertIn("not permitted", await data["on_choice_selected"]("chat", "runtime-tools"))
+        self.apply.assert_not_called()
+
+    async def test_menu_admin_revoked_before_selection(self):
+        plugin._admin.return_value = True
+        data = await self.open()
+        plugin._admin.return_value = False
+        with patch.object(plugin.RuntimeReload, "_plugins", new=AsyncMock()) as run:
+            self.assertIn("administrator", await data["on_choice_selected"]("chat", "runtime-plugins"))
+            run.assert_not_called()
+
+    async def test_menu_access_revoked_before_selection(self):
+        data = await self.open()
+        self.runner._check_slash_access.return_value = "denied"
+        self.assertIn("not permitted", await data["on_choice_selected"]("chat", "current"))
         self.apply.assert_not_called()
 
     async def test_wrong_chat_and_unoffered_value(self):
@@ -255,6 +295,15 @@ class TestRuntimeReload(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.runtime.handle("all", "", **self.context), "not confirmed")
             skills.assert_not_called()
             tools.assert_not_called()
+
+    async def test_skills_only_uses_native_handler_and_idle_gate(self):
+        with patch.object(plugin, "_admin", return_value=True), patch.object(self.runtime, "_idle", new=AsyncMock(return_value=False)), patch.object(self.runtime, "_skills", new=AsyncMock(return_value="skills")) as skills:
+            self.assertIn("active or queued", await self.runtime.handle("skills", "", **self.context))
+            skills.assert_not_called()
+        with patch.object(plugin, "_admin", return_value=True), patch.object(self.runtime, "_idle", new=AsyncMock(return_value=True)), patch.object(self.runtime, "_skills", new=AsyncMock(return_value="skills")) as skills, patch.object(self.runtime, "_plugins", new=AsyncMock()) as plugins:
+            self.assertEqual(await self.runtime.handle("skills", "", **self.context), "skills")
+            skills.assert_awaited_once_with(self.runner, self.source)
+            plugins.assert_not_called()
 
     async def test_all_sequence(self):
         with patch.object(plugin, "_admin", return_value=True), patch.object(self.runtime, "_idle", new=AsyncMock(return_value=True)), patch.object(self.runtime, "_plugins", new=AsyncMock(return_value=(True, "plugins"))), patch.object(self.runtime, "_skills_and_mcp", new=AsyncMock(return_value="skills and MCP")), patch.object(self.runtime, "_tools", new=AsyncMock(return_value="tools")):

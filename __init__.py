@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 LOG = logging.getLogger(__name__)
 USAGE = "Usage: /reload-prompt [current|all|status|menu]"
-CANCELLED = "No refresh requested. " + USAGE
+CANCELLED = "No refresh requested. " + USAGE + "\nRuntime commands: /reload-tools, /reload-plugins, /reload-all. Native skills: /reload-skills."
 PENDING = "The prompt will rebuild on the next turn; history and model stay unchanged."
 DENIED = "Profile-wide refresh requires an explicitly configured administrator. Use the native terminal command if appropriate."
 
@@ -170,10 +170,23 @@ class NativePicker:
                 return False
             if await asyncio.to_thread(runner.session_store.peek_session_id, session_key) != session_id:
                 return False
-            choices = [{"value": "current", "label": "Refresh current session"}]
+            if runner._check_slash_access(source, "reload-prompt") is not None:
+                return False
+            choices = [{"value": "current", "label": "Reload prompt"}]
+            if runner._check_slash_access(source, "reload-tools") is None:
+                choices.append({"value": "runtime-tools", "label": "Reload tools"})
             if _admin(source):
-                choices.append({"value": "all", "label": "Refresh all sessions"})
-            choices.extend([{"value": "status", "label": "Status"}, {"value": "cancel", "label": "Cancel"}])
+                for value, label, command in (
+                    ("runtime-plugins", "Reload plugins", "reload-plugins"),
+                    ("runtime-skills", "Reload skills", "reload-skills"),
+                    ("runtime-all", "Reload all runtime", "reload-all"),
+                ):
+                    if runner._check_slash_access(source, command) is None:
+                        choices.append({"value": value, "label": label})
+            choices.append({"value": "status", "label": "Prompt status"})
+            if _admin(source):
+                choices.append({"value": "all", "label": "Reload all prompts"})
+            choices.append({"value": "cancel", "label": "Cancel"})
         allowed = {c["value"] for c in choices}
         expires = time.monotonic() + 300
         selected = False
@@ -194,8 +207,14 @@ class NativePicker:
                         return "Profile changed. Open /reload-prompt again."
                     if runner._session_key_for_source(normalized) != session_key or await asyncio.to_thread(runner.session_store.peek_session_id, session_key) != session_id:
                         return "Session changed. Open /reload-prompt again."
-                    # The native adapter authorizes the tapping actor. handle() rechecks
-                    # the opening profile and admin permission before any persistent write.
+                    # The native adapter authorizes the tapping actor. Recheck the
+                    # menu and selected command policies, even if they changed since open.
+                    if not _scope_matches(source) or runner._check_slash_access(source, "reload-prompt") is not None:
+                        return "Reload is not permitted by the gateway command policy."
+                    if value.startswith("runtime-"):
+                        return await RuntimeReload(self).handle(
+                            value.removeprefix("runtime-"), "", session_id=session_id,
+                            source=source, session_key=session_key)
                     return await asyncio.to_thread(handle, ctx, value, session_id=session_id,
                                                    source=source, session_key=session_key)
             except Exception:
@@ -205,7 +224,7 @@ class NativePicker:
         if not on_selected.prompt_authority:
             return False
         result = await adapter.send_choice_picker(
-            chat_id=normalized.chat_id, title="🔄 **Prompt Reload**\n\nRefresh the system prompt to pick up changes to your instructions, personality and applicable skills.\n\nChanges take effect on the next message in each selected session. Conversation history and model selection are preserved.\n\nChoose which sessions to refresh, or check the current refresh status.", choices=choices,
+            chat_id=normalized.chat_id, title="🔄 **Hermes Reload**\n\nReload prompts, permitted tools or runtime capabilities. Prompt changes apply on the next message. Conversation history and model selection are preserved.\n\nGlobal runtime actions require an idle gateway and administrator access. Reload all runtime does not refresh prompts. Choose an action.", choices=choices,
             session_key=session_key, on_choice_selected=on_selected,
             metadata=runner._thread_metadata_for_source(normalized))
         return bool(getattr(result, "success", False))
@@ -367,8 +386,12 @@ class RuntimeReload:
                       "dependency/load issues). Existing adapter handlers may still require a restart.")
 
     @staticmethod
-    async def _skills_and_mcp(runner, source):
+    async def _skills(runner, source):
         from gateway.platforms.event import MessageEvent
+        return await runner._handle_reload_skills_command(MessageEvent(text="/reload-skills", source=source))
+
+    @staticmethod
+    async def _skills_and_mcp(runner, source):
         from tools.mcp_oauth import suppress_interactive_oauth
         from tools.mcp_tool_discovery import reconcile_mcp_servers_with_config, mcp_servers_not_connected
         def reconcile():
@@ -376,7 +399,7 @@ class RuntimeReload:
                 result = reconcile_mcp_servers_with_config()
                 return result, mcp_servers_not_connected()
         result, failed = await asyncio.to_thread(reconcile)
-        skills = await runner._handle_reload_skills_command(MessageEvent(text="/reload-skills", source=source))
+        skills = await RuntimeReload._skills(runner, source)
         pending = len(result.get("pending", []))
         return (f"MCP reconciled (added: {len(result.get('added', []))}, "
                 f"removed: {len(result.get('removed', []))}, "
@@ -384,7 +407,7 @@ class RuntimeReload:
                 "Unchanged MCP connections were not forcibly restarted.\n" + str(skills))
 
     async def handle(self, kind, raw_args, *, session_id="", session_key="", source=None, platform=None):
-        if raw_args.strip():
+        if kind not in ("tools", "plugins", "skills", "all") or raw_args.strip():
             return f"Usage: /reload-{kind}"
         runner = self._runner(self.picker)
         if runner is None or source is None:
@@ -400,6 +423,8 @@ class RuntimeReload:
                 return "Profile-wide reload requires an explicitly configured administrator."
             if not await self._idle(runner):
                 return "Gateway has active or queued work. No reload performed; retry when idle."
+            if kind == "skills":
+                return await self._skills(runner, source)
             # Keep the runner reference: force discovery unloads this instance of
             # the plugin, including the weak reference held by the menu picker.
             ok, summary = await self._plugins()
@@ -433,7 +458,7 @@ def register(ctx):
         return await asyncio.to_thread(handle, ctx, raw_args, session_id=session_id,
                                        source=source, session_key=session_key, platform=platform)
     ctx.register_command("reload-prompt", handler=command,
-                         description="Choose which stored system prompts to refresh",
+                         description="Open reload menu or refresh stored system prompts",
                          args_hint="[current|all|status|menu]")
 
     runtime = RuntimeReload(picker)

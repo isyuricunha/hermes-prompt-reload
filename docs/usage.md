@@ -10,7 +10,7 @@ After changing your prompt sources, run:
 /reload-prompt
 ```
 
-Choose **Refresh current session**, or bypass the picker with `/reload-prompt current`. Cancelling, timing out, or using a surface without a picker does not request a refresh. The menu also offers status and, for verified administrators, a profile-wide refresh.
+Choose **Reload prompt**, or bypass the picker with `/reload-prompt current`. Cancelling, timing out, or using a surface without a picker does not request a refresh. The menu also offers status and, for verified administrators, a profile-wide refresh.
 
 The plugin asks Hermes to refresh the saved prompt for the conversation you are using. No session identifier needs to be supplied, and targeting arbitrary sessions through command arguments is not supported.
 
@@ -84,3 +84,7 @@ Use `/reload-all` to request native plugin discovery, MCP configuration reconcil
 Tool refresh retains the session's existing toolset restrictions. A cached agent is rebuilt using the native schema refresh helper; otherwise its saved tool pin is cleared for the next turn to rebuild. The next request may incur a cache miss. No conversation reset is requested.
 
 These experimental runtime commands require a compatible live gateway and an identifiable, idle session. Profile-wide discovery also requires an idle gateway; avoid starting other work until it finishes. Native discovery is not a global atomic admission barrier. Some plugin lifecycle changes still require a gateway restart.
+
+## Unified interactive reload menu (0.5.0)
+
+Send `/reload-prompt` or `/reload-prompt menu`. The native picker offers current prompt, tools, prompt status and cancel when permitted. Explicit administrators also see plugin discovery, native skills rescan, all runtime capabilities and all prompts, subject to gateway command policy. Select one action per menu. The runtime actions reuse the direct command handlers, including idle checks and session verification. Reload all runtime does not refresh prompts; reload all prompts is a separate action. The skills button uses the native skill rescan, without running plugin discovery or MCP reconciliation. The menu never overrides the native CLI `/reload` command.
