@@ -10,7 +10,7 @@ After changing your prompt sources, run:
 /reload-prompt
 ```
 
-Choose **Reload prompt**, or bypass the picker with `/reload-prompt current`. Cancelling, timing out, or using a surface without a picker does not request a refresh. The menu also offers status and, for verified administrators, a profile-wide refresh.
+Choose **Reload prompt**, or bypass the picker with `/reload-prompt current`. Cancelling, timing out, or using a surface without a picker does not request a refresh. The menu also offers permitted runtime actions, prompt status and, for verified administrators, profile-wide actions.
 
 The plugin asks Hermes to refresh the saved prompt for the conversation you are using. No session identifier needs to be supplied, and targeting arbitrary sessions through command arguments is not supported.
 
@@ -83,7 +83,7 @@ Use `/reload-all` to request native plugin discovery, MCP configuration reconcil
 
 Tool refresh retains the session's existing toolset restrictions. A cached agent is rebuilt using the native schema refresh helper; otherwise its saved tool pin is cleared for the next turn to rebuild. The next request may incur a cache miss. No conversation reset is requested.
 
-These experimental runtime commands require a compatible live gateway and an identifiable, idle session. Profile-wide discovery also requires an idle gateway; avoid starting other work until it finishes. Native discovery is not a global atomic admission barrier. Some plugin lifecycle changes still require a gateway restart.
+These runtime commands require a compatible live gateway and an identifiable, idle session. Profile-wide discovery also requires an idle gateway; avoid starting other work until it finishes. Native discovery is not a global atomic admission barrier. Some plugin lifecycle changes still require a gateway restart.
 
 ## Unified interactive reload menu (0.5.0)
 

@@ -59,3 +59,7 @@ If a new tool schema is still unavailable, verify that the plugin was loaded by 
 In 0.4.0, a saved messaging conversation could return `No verified live session on this gateway` immediately after a restart. Hermes lazily mounts messaging sessions when the first ordinary inbound turn arrives; a slash command alone does not necessarily mount the conversation. Sending a normal message, waiting for it to finish and retrying the reload was the verified workaround. No new session was necessary.
 
 Version 0.4.1 uses Hermes' native cold-route recovery for a saved, currently routed messaging session, with checks for profile, ownership, route, platform and detached history. If those checks fail or the recovery interface is unavailable, the command still refuses rather than creating or rebinding a conversation. A compatible Hermes build is required. See upstream `gateway/session_route_recovery.py` and `tests/gateway/test_authority_cold_route_recovery.py` (upstream issue #134889).
+
+### Global reload reports active or queued work while no agent is visibly running
+
+The native work check also considers queued admissions and managed workers. An unresolved or superseded conversation may retain queued work after a restart or reset. Inspect the native ledger and use Hermes' authorized queue cancellation and lost-turn acknowledgement controls for confirmed orphaned work. Cancel obsolete queued requests before acknowledging a lost execution so old inputs cannot replay. Do not bypass the idle check or edit the database directly.

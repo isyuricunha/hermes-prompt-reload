@@ -12,7 +12,7 @@ Hermes Prompt Reload provides slash commands for applying updated prompt sources
 - Check whether a prompt refresh is pending or applied.
 - Refresh the current session's tool schemas after plugin updates, including same-name schema changes.
 - Recover an existing messaging session immediately after a gateway restart (0.4.1).
-- Request native plugin discovery, MCP configuration reconciliation and a skills rescan without restarting the gateway (administrator only; experimental).
+- Request native plugin discovery, MCP configuration reconciliation and a skills rescan without restarting the gateway (administrator only).
 - Restrict profile-wide refreshes to explicitly configured administrators.
 - No additional Python dependencies, API keys or model requests for the command itself.
 - No changes to Hermes core.
@@ -63,7 +63,7 @@ Open `/reload-prompt` or `/reload-prompt menu` in an existing conversation. The 
 
 Only permitted actions are offered. Permissions and session binding are checked again when a button is selected. All actions are one-shot and expire after five minutes. Existing direct commands remain available. Hermes reserves `/reload` for environment variables, so the plugin does not override it.
 
-### Runtime reload commands (experimental compatibility adapter)
+### Runtime reload commands
 
 | Command | Purpose |
 | --- | --- |
@@ -75,7 +75,7 @@ These commands require a running gateway, a verified current session binding and
 
 Global reloads use the native hot-discovery mechanism and refuse known active or queued gateway work. This is an idle check, not a global admission lock; avoid starting other work during discovery. Existing adapter handlers, plugin dependencies, worker processes and permission changes may still require a native restart or new session. MCP reconciliation does not forcibly reconnect unchanged servers; use the native `/reload-mcp` if a full reconnection is required. The native `/reload-skills` and CLI `/reload` remain available. No credentials are reloaded by this plugin itself.
 
-The runtime adapter is intentionally separate from the stable prompt-refresh workflow. In 0.4.1, `/reload-tools` was validated on Telegram immediately after a gateway restart, before an ordinary agent turn. The same conversation continued successfully with the refreshed tools. Live end-to-end validation of `/reload-plugins` and `/reload-all` remains pending. Compatibility across other releases and client surfaces is not guaranteed. See the [validation report](docs/validation.md).
+The runtime reload commands use version-sensitive Hermes interfaces. The 0.4.1 tool refresh and the 0.5.0 interactive runtime reload workflow have been validated on Telegram, including cold-session recovery, native discovery, MCP reconciliation, skills refresh and tool-pin clearing. An individual plugin may report a dependency or load issue without preventing other reload steps. See the [validation report](docs/validation.md) for evidence and compatibility boundaries.
 
 > [!NOTE]
 > A refresh request is not an immediate prompt rebuild. Hermes applies it when the affected conversation next runs a normal agent turn. A status command alone does not start that turn.
@@ -105,7 +105,7 @@ Illustrative output; epoch values and optional timestamps vary by session.
 
 Once the updated plugin has been loaded by Hermes, send `/reload-tools` in the existing idle conversation. If its agent is cold, the command clears the saved tool pin and the next ordinary turn rebuilds the permitted schemas. In 0.4.1, this also works for a verified current messaging route immediately after a gateway restart. A new conversation is not required.
 
-For plugin discovery without a restart, an explicitly authorized administrator can request `/reload-plugins` followed by `/reload-tools`, or use `/reload-all`. These global workflows are experimental and may require a native restart if Hermes cannot apply the changes live.
+For plugin discovery without a restart, an explicitly authorized administrator can request `/reload-plugins` followed by `/reload-tools`, or use `/reload-all`. A native restart may still be necessary if Hermes cannot apply a particular plugin change live.
 
 ## When to use it
 
@@ -115,11 +115,28 @@ Each affected session may incur a one-time prompt-cache miss when it rebuilds. T
 
 ## Compatibility and permissions
 
-The direct prompt and tool refresh workflows have been verified through Telegram. The expanded 0.5.0 picker is covered by automated tests; live rendering and global reload execution remain to be verified. The interactive action picker reuses Hermes' native settings picker, with named buttons, a short explanation of what is refreshed and when it applies, and no clarify prompt. It has a five-minute expiry and one-shot selection; direct arguments remain available when unsupported. The command uses Hermes' shared plugin-command system and is intended for compatible CLI, TUI and messaging clients; other clients have not been verified end to end.
+The direct prompt and tool refresh workflows and the expanded 0.5.0 picker have been verified through Telegram. The picker has successfully invoked the current-session tool refresh and combined runtime reload in a live gateway. The interactive action picker reuses Hermes' native settings picker, with named buttons, a short explanation of what is refreshed and when it applies, and no clarify prompt. It has a five-minute expiry and one-shot selection; direct arguments remain available when unsupported. The command uses Hermes' shared plugin-command system and is intended for compatible CLI, TUI and messaging clients; other clients have not been verified end to end.
 
 Individual refreshes use the session bound to the command. Profile-wide refreshes require an explicit administrator in the current messaging scope, even if Hermes normally allows every admitted user to run slash commands. Local operators can use the native terminal command for a global refresh.
 
 Read the [permissions guide](docs/permissions.md) before enabling access in shared conversations.
+
+## Current status
+
+**Version 0.5.0** | Tested with a Hermes v0.23.3-derived build.
+
+| Capability | Validation |
+| --- | --- |
+| Prompt refresh and status | Live Telegram workflow |
+| Current-session tool refresh | Live direct command and interactive button |
+| Cold-session recovery after restart | Live Telegram workflow and native integration test |
+| Unified menu | Eight administrator buttons rendered in Telegram |
+| Reload all runtime | Live plugin discovery, MCP reconciliation, skill rescan and tool-pin refresh completed without a restart; an unrelated dependency issue was reported |
+| Busy-work protection | Live refusal while the native ledger contained queued work; reload succeeded after native queue recovery |
+| Standalone plugin and skill buttons | Automated dispatch tests; separate live execution not yet recorded |
+| Automated tests | 42 passing (40 unit, 2 native integration); native validator: 15 checks |
+
+The plugin does not guarantee that every third-party plugin loads successfully. Other Hermes versions and client surfaces still require compatibility testing.
 
 ## Documentation
 
