@@ -205,7 +205,7 @@ class NativePicker:
         if not on_selected.prompt_authority:
             return False
         result = await adapter.send_choice_picker(
-            chat_id=normalized.chat_id, title="Prompt Reload", choices=choices,
+            chat_id=normalized.chat_id, title="🔄 **Prompt Reload**\n\nRefresh the system prompt to pick up changes to your instructions, personality and applicable skills.\n\nChanges take effect on the next message in each selected session. Conversation history and model selection are preserved.\n\nChoose which sessions to refresh, or check the current refresh status.", choices=choices,
             session_key=session_key, on_choice_selected=on_selected,
             metadata=runner._thread_metadata_for_source(normalized))
         return bool(getattr(result, "success", False))

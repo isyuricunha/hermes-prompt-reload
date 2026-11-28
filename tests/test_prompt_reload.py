@@ -170,7 +170,10 @@ class TestNativePicker(unittest.IsolatedAsyncioTestCase):
 
     async def test_native_action_labels_and_single_execution(self):
         data = await self.open()
-        self.assertEqual(data["title"], "Prompt Reload")
+        self.assertIn("Prompt Reload", data["title"])
+        self.assertIn("instructions, personality and applicable skills", data["title"])
+        self.assertIn("next message", data["title"])
+        self.assertIn("Conversation history and model selection are preserved", data["title"])
         self.assertEqual([c["value"] for c in data["choices"]], ["current", "status", "cancel"])
         self.assertEqual(data["metadata"], {"thread_id": "42"})
         callback = data["on_choice_selected"]

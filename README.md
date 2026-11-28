@@ -77,7 +77,7 @@ Each affected session may incur a one-time prompt-cache miss when it rebuilds. T
 
 ## Compatibility and permissions
 
-The original direct refresh workflow has been verified through Telegram. The interactive action picker reuses Hermes' native settings picker, with named buttons and no clarify prompt. It has a five-minute expiry and one-shot selection; direct arguments remain available when unsupported. The command uses Hermes' shared plugin-command system and is intended for compatible CLI, TUI and messaging clients; other clients have not been verified end to end.
+The original direct refresh workflow has been verified through Telegram. The interactive action picker reuses Hermes' native settings picker, with named buttons, a short explanation of what is refreshed and when it applies, and no clarify prompt. It has a five-minute expiry and one-shot selection; direct arguments remain available when unsupported. The command uses Hermes' shared plugin-command system and is intended for compatible CLI, TUI and messaging clients; other clients have not been verified end to end.
 
 Individual refreshes use the session bound to the command. Profile-wide refreshes require an explicit administrator in the current messaging scope, even if Hermes normally allows every admitted user to run slash commands. Local operators can use the native terminal command for a global refresh.
 
