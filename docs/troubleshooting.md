@@ -53,3 +53,9 @@ Do not include API keys, tokens, personal identifiers, private prompts, conversa
 If the tool refresh is refused, finish active or queued work and retry in the intended conversation. A missing live session or unsupported gateway interface cannot be safely refreshed by this adapter. On Telegram, the underscore form may be needed (for example, `/reload_tools`).
 
 If a new tool schema is still unavailable, verify that the plugin was loaded by native discovery, that its toolset is enabled for the session and that the tool refresh was accepted. A cold session rebuilds its catalog on the next turn. Some changes to plugin dependencies or adapter registrations may still need a gateway restart; do not infer successful hot activation solely from a discovery response.
+
+### Cold messaging sessions after a gateway restart
+
+In 0.4.0, a saved messaging conversation could return `No verified live session on this gateway` immediately after a restart. Hermes lazily mounts messaging sessions when the first ordinary inbound turn arrives; a slash command alone does not necessarily mount the conversation. Sending a normal message, waiting for it to finish and retrying the reload was the verified workaround. No new session was necessary.
+
+Version 0.4.1 uses Hermes' native cold-route recovery for a saved, currently routed messaging session, with checks for profile, ownership, route, platform and detached history. If those checks fail or the recovery interface is unavailable, the command still refuses rather than creating or rebinding a conversation. A compatible Hermes build is required. See upstream `gateway/session_route_recovery.py` and `tests/gateway/test_authority_cold_route_recovery.py` (upstream issue #134889).

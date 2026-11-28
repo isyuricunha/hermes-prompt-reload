@@ -280,6 +280,50 @@ class TestRuntimeReload(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(live.claim_gate.locked())
         self.assertFalse(live.mutation_lock.locked())
 
+    async def test_cold_route_recovery_and_scope_fences(self):
+        from pathlib import Path
+        authority = Mock()
+        authority.profile_id = "/test/profile"
+        authority.logical_owner.return_value = "root"
+        authority.sessions = {}
+        store = Mock()
+        store.sessions.get.return_value = SimpleNamespace(session_key="route", source="telegram")
+        store.sessions.owns_session.return_value = True
+        self.source.platform = SimpleNamespace(value="telegram")
+        self.runner._normalize_source_for_session_key.return_value = self.source
+        self.runner._session_key_for_source.return_value = "route"
+        self.runner.session_store.peek_session_id.return_value = "sid"
+        live = SimpleNamespace(route="route", detached=False)
+        def restore(a, logical):
+            self.assertIs(a, authority)
+            self.assertEqual(logical, "root")
+            a.sessions[logical] = live
+            return SimpleNamespace(session_id=logical, profile_id=a.profile_id)
+        restore = Mock(side_effect=restore)
+        modules = {
+            "gateway.session_authorities": SimpleNamespace(active_authority=lambda r: authority),
+            "hermes_constants": SimpleNamespace(get_hermes_home=lambda: Path("/test/profile"), hermes_home_key=lambda p: str(p)),
+            "gateway.session_persistence": SimpleNamespace(authority_persistence=lambda a: store),
+            "gateway.session_route_recovery": SimpleNamespace(restore_routed_session=restore),
+        }
+        with patch.dict("sys.modules", modules):
+            binding = await self.runtime._binding(self.runner, self.source, "route", "sid")
+            self.assertEqual(binding, (authority, "root", live))
+            restore.assert_called_once_with(authority, "root")
+            authority.sessions.clear()
+            self.runner.session_store.peek_session_id.return_value = "new"
+            self.assertIsNone(await self.runtime._binding(self.runner, self.source, "route", "sid"))
+            self.runner.session_store.peek_session_id.return_value = "sid"
+            store.sessions.get.return_value.session_key = "foreign"
+            self.assertIsNone(await self.runtime._binding(self.runner, self.source, "route", "sid"))
+            store.sessions.get.return_value.session_key = "route"
+            store.sessions.owns_session.return_value = False
+            self.assertIsNone(await self.runtime._binding(self.runner, self.source, "route", "sid"))
+            self.assertEqual(restore.call_count, 1)
+            store.sessions.owns_session.return_value = True
+            live.detached = True
+            self.assertIsNone(await self.runtime._binding(self.runner, self.source, "route", "sid"))
+
     async def test_cancelled_caller_does_not_release_claim_gate(self):
         import threading
         live = SimpleNamespace(claim_gate=asyncio.Lock(), mutation_lock=asyncio.Lock())

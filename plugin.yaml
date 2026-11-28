@@ -1,5 +1,5 @@
 name: prompt-reload
-version: 0.4.0
+version: 0.4.1
 description: Refresh Hermes prompts, plugins and tool schemas without resetting conversations.
 author: Yuri Cunha
 provides_hooks:

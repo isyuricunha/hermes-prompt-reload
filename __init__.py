@@ -239,6 +239,28 @@ class RuntimeReload:
             return None
         logical = await asyncio.to_thread(authority.logical_owner, session_id)
         live = authority.sessions.get(logical)
+        if live is None:
+            # Messaging routes are mounted lazily after a gateway restart.
+            # Use Hermes' own cold-route recovery, never register/create a new
+            # conversation or mount a historical route that no longer names us.
+            from gateway.session_persistence import authority_persistence
+            from gateway.session_route_recovery import restore_routed_session
+            store = authority_persistence(authority)
+            if runner.session_store.peek_session_id(session_key) != session_id:
+                return None
+            row = store.sessions.get(logical)
+            if (row is None or row.session_key != session_key
+                    or row.source != getattr(getattr(source, "platform", None), "value", None)
+                    or not store.sessions.owns_session(logical)
+                    or not store.sessions.owns_session(session_id)):
+                return None
+            # Keep lookup, mount and recheck on the owner loop, as native
+            # SessionAuthority.authorize does. No await between these checks.
+            ref = restore_routed_session(authority, logical)
+            if (ref is None or ref.session_id != logical or ref.profile_id != authority.profile_id
+                    or runner.session_store.peek_session_id(session_key) != session_id):
+                return None
+            live = authority.sessions.get(logical)
         if live is None or live.route != session_key or getattr(live, "detached", False):
             return None
         return authority, logical, live
