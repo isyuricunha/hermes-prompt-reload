@@ -1,15 +1,18 @@
 # Hermes Prompt Reload
 
-Refresh an existing Hermes Agent conversation's system prompt without starting over.
+Refresh Hermes Agent prompts, tool schemas and plugin discovery without starting a new conversation.
 
-Hermes Prompt Reload adds a lightweight slash command for applying updated prompt sources to the next turn of a saved conversation. It uses Hermes' native prompt-refresh mechanism, rather than resetting the conversation or changing the agent's model.
+Hermes Prompt Reload provides slash commands for applying updated prompt sources and refreshing runtime capabilities in existing conversations. It uses Hermes' native prompt-refresh, tool-pin and plugin-discovery mechanisms instead of resetting conversation history or changing the agent's model.
 
 ## Highlights
 
 - Choose a refresh action from the native interactive menu, or use direct command arguments.
 - Refresh the current session or every session in the active profile.
 - Keep conversation history, session identity, model selection and existing tool selection.
-- Check whether a refresh is pending or applied.
+- Check whether a prompt refresh is pending or applied.
+- Refresh the current session's tool schemas after plugin updates, including same-name schema changes.
+- Recover an existing messaging session immediately after a gateway restart (0.4.1).
+- Request native plugin discovery, MCP configuration reconciliation and a skills rescan without restarting the gateway (administrator only; experimental).
 - Restrict profile-wide refreshes to explicitly configured administrators.
 - No additional Python dependencies, API keys or model requests for the command itself.
 - No changes to Hermes core.
@@ -51,11 +54,11 @@ Telegram also accepts the underscore spelling, `/reload_prompt`, on compatible H
 | `/reload-plugins` | Ask the native gateway to re-discover plugins in the current profile. Administrator only. |
 | `/reload-all` | Native plugin discovery, MCP configuration reconciliation, skills rescan and current-session tool refresh. Administrator only. |
 
-These commands require a verified live gateway session and a Hermes build exposing the current session-authority, native persistence and tool-refresh contracts. They fail closed on unsupported builds or busy sessions. Version 0.4.1 also uses native cold-route recovery for an existing, currently routed messaging conversation after a gateway restart. See [troubleshooting](docs/troubleshooting.md#cold-messaging-sessions-after-a-gateway-restart). They do not enable new toolsets, modify session policy, reset conversation history, or restart the gateway. Tool pin refresh may cause a one-time provider cache miss.
+These commands require a running gateway, a verified current session binding and a compatible Hermes build exposing the session-authority, native persistence and tool-refresh contracts. They fail closed on unsupported builds or busy sessions. Version 0.4.1 also uses native cold-route recovery for an existing, currently routed messaging conversation after a gateway restart. See [troubleshooting](docs/troubleshooting.md#cold-messaging-sessions-after-a-gateway-restart). They do not enable new toolsets, modify session policy, reset conversation history, or restart the gateway. Tool pin refresh may cause a one-time provider cache miss.
 
 Global reloads use the native hot-discovery mechanism and refuse known active or queued gateway work. This is an idle check, not a global admission lock; avoid starting other work during discovery. Existing adapter handlers, plugin dependencies, worker processes and permission changes may still require a native restart or new session. MCP reconciliation does not forcibly reconnect unchanged servers; use the native `/reload-mcp` if a full reconnection is required. The native `/reload-skills` and CLI `/reload` remain available. No credentials are reloaded by this plugin itself.
 
-The runtime adapter is intentionally separate from the stable prompt-refresh workflow. Compatibility across other releases and client surfaces is not guaranteed.
+The runtime adapter is intentionally separate from the stable prompt-refresh workflow. In 0.4.1, `/reload-tools` was validated on Telegram immediately after a gateway restart, before an ordinary agent turn. The same conversation continued successfully with the refreshed tools. Live end-to-end validation of `/reload-plugins` and `/reload-all` remains pending. Compatibility across other releases and client surfaces is not guaranteed. See the [validation report](docs/validation.md).
 
 > [!NOTE]
 > A refresh request is not an immediate prompt rebuild. Hermes applies it when the affected conversation next runs a normal agent turn. A status command alone does not start that turn.
@@ -81,11 +84,17 @@ Requested epoch: 2. Applied epoch: 2.
 
 Illustrative output; epoch values and optional timestamps vary by session.
 
+### Refresh tools after a plugin update
+
+Once the updated plugin has been loaded by Hermes, send `/reload-tools` in the existing idle conversation. If its agent is cold, the command clears the saved tool pin and the next ordinary turn rebuilds the permitted schemas. In 0.4.1, this also works for a verified current messaging route immediately after a gateway restart. A new conversation is not required.
+
+For plugin discovery without a restart, an explicitly authorized administrator can request `/reload-plugins` followed by `/reload-tools`, or use `/reload-all`. These global workflows are experimental and may require a native restart if Hermes cannot apply the changes live.
+
 ## When to use it
 
-Use this plugin after editing your agent's personality or instructions, updating skills, or changing project context. Long-running conversations can adopt the updated prompt without losing their history.
+Use this plugin after editing your agent's personality or instructions, updating skills, changing project context, or updating a plugin's tool definitions. Long-running conversations can adopt updated prompts and permitted tool schemas without losing their history.
 
-Each affected session may incur a one-time prompt-cache miss when it rebuilds. The plugin does not translate prompts, change reasoning behavior, reload credentials, or reset conversations.
+Each affected session may incur a one-time prompt-cache miss when it rebuilds. The plugin does not translate prompts, change reasoning behavior, reload credentials, or reset conversations. Runtime commands refresh the existing permitted capabilities; they do not grant new permissions.
 
 ## Compatibility and permissions
 
