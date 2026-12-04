@@ -161,3 +161,7 @@ Hermes Prompt Reload is an independent plugin for Hermes Agent. It is not an off
 ## License
 
 Licensed under the [MIT License](LICENSE) (SPDX: `MIT`). Copyright (c) 2026 Yuri Cunha. Applicable upstream copyright notices are preserved in the license file.
+
+## Bundled Hermes skill
+
+The plugin registers the read-only skill `prompt-reload:refreshing-hermes-runtime` when enabled. Hermes exposes it in the skill catalog; load it with `skill_view` when relevant. No separate installation is required.

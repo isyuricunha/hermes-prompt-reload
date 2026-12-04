@@ -441,6 +441,8 @@ class RuntimeReload:
 
 
 def register(ctx):
+    from pathlib import Path
+    ctx.register_skill('refreshing-hermes-runtime', Path(__file__).resolve().parent / "skills" / 'refreshing-hermes-runtime' / "SKILL.md", description='Refresh prompts and tool schemas without resetting sessions.')
     picker = NativePicker()
     ctx.register_hook("pre_gateway_dispatch", picker.observe)
     if callable(getattr(ctx, "on_unload", None)):
